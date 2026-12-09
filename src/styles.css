@@ -249,6 +249,7 @@ a {
 
 .btn:focus-visible,
 .icon-btn:focus-visible,
+.order-btn:focus-visible,
 .tab:focus-visible,
 .dist-row:focus-visible,
 .mode-switch button:focus-visible,
@@ -783,7 +784,9 @@ a {
 .card-top {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  row-gap: 6px;
   padding: 3px 4px 10px;
 }
 
@@ -800,13 +803,16 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 21px;
-  padding: 0 8px;
+  min-height: 21px;
+  height: auto;
+  padding: 2px 8px;
   border-radius: 6px;
   font-size: 10.6px;
   font-weight: 750;
+  line-height: 1.35;
   letter-spacing: -0.01em;
-  flex: none;
+  flex: 0 0 auto;
+  max-width: 100%;
 }
 
 .badge .dot {
@@ -826,15 +832,19 @@ a {
   color: var(--life);
 }
 
+/* 만든 도구 이름은 자르지 않는다 — 좁은 카드에서는 줄바꿈해서 온전히 보여 준다. */
 .badge.engine {
   background: #f1eee4;
   color: #6f6a58;
   font-weight: 650;
   letter-spacing: 0.01em;
-  max-width: 104px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  text-align: left;
 }
 
 .mode-switch {
@@ -1729,7 +1739,9 @@ textarea.input {
 .preview-meta {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
+  row-gap: 6px;
   min-width: 0;
 }
 
@@ -2576,6 +2588,8 @@ textarea.input {
   font-size: 13.4px;
   font-weight: 760;
   letter-spacing: -0.02em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .admin-app-meta {
@@ -2646,6 +2660,65 @@ textarea.input {
   white-space: nowrap;
 }
 
+/* 순서 열 — ↑ ↓ 버튼으로 sort_order 를 바꾼다 */
+.order-cell {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.order-value {
+  min-width: 26px;
+  text-align: right;
+  font-size: 10.4px;
+  color: #a4a89f;
+}
+
+.order-move {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.order-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #e6e0d2;
+  border-radius: 6px;
+  background: #fff;
+  color: #7a7462;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.order-btn:hover:not(:disabled) {
+  background: #fbf8f1;
+  border-color: #cfc7b2;
+  color: var(--ink);
+}
+
+.order-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.admin-order-note {
+  font-size: 11.2px;
+  font-weight: 600;
+  color: #5f6b53;
+  text-align: center;
+}
+
+.admin-order-note:empty {
+  display: none;
+}
+
 .col-actions {
   width: 128px;
 }
@@ -2706,14 +2779,8 @@ textarea.input {
   line-height: 1.55;
 }
 
-@media (max-width: 1040px) {
-  .admin-table .col-date {
-    display: none;
-  }
-}
-
 @media (max-width: 900px) {
-  .admin-table .col-order {
+  .admin-table .col-date {
     display: none;
   }
 }
@@ -2729,6 +2796,26 @@ textarea.input {
 
   .admin-email {
     display: none;
+  }
+
+  /* 모바일에서도 순서는 바꿀 수 있게 — 버튼을 세로로 쌓아 폭을 줄인다. */
+  .admin-table .col-order {
+    width: 34px;
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+  .order-cell {
+    justify-content: center;
+  }
+
+  .order-value {
+    display: none;
+  }
+
+  .order-move {
+    flex-direction: column;
+    gap: 2px;
   }
 
   .admin-table .col-no,

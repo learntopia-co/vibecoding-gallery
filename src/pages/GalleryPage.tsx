@@ -271,7 +271,7 @@ export function GalleryPage() {
         <div className="container footer-inner">
           <div className="footer-brand">
             <Icon name="layers" size={13} />
-            <span className="footer-word">VIBECODING GALLERY</span>
+            <span className="footer-word">LTPA APPS GALLERY</span>
             <span className="footer-copy">© 2026 LEARNTOPIA All Rights Reserved</span>
           </div>
           <div className="footer-admin">

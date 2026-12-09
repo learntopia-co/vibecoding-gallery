@@ -21,7 +21,7 @@ export function Hero({ business, life, total, picked, onPick, storageLabel, stor
     <section className="hero" id="top">
       <div className="container hero-grid">
         <div className="hero-copy">
-          <p className="eyebrow">Vibe coding · App archive</p>
+          <p className="eyebrow">LTPA Apps Gallery</p>
           <h1 className="hero-title">
             만들어 온 웹앱을,
             <br />

@@ -19,7 +19,7 @@ function createSupabaseClient(): SupabaseClient | null {
         flowType: 'pkce',
       },
       global: {
-        headers: { 'x-application-name': 'vibecoding-gallery' },
+        headers: { 'x-application-name': 'ltpa-apps-gallery' },
       },
     });
   } catch {
@@ -42,5 +42,6 @@ export function isAdminEmail(email: string | null | undefined): boolean {
   return adminEmails.includes(email.trim().toLowerCase());
 }
 
-/** 관리자 화면이 돌아올 주소. Supabase Auth의 Redirect URL 허용 목록에 이 주소가 있어야 한다. */
+/** 관리자 화면이 돌아올 주소. Supabase Auth의 Redirect URL 허용 목록에 이 주소가 있어야 한다.
+ *  도메인이 바뀌어도(예: ltpa-apps.vercel.app) 그 사이트에서 계산되므로 고정 주소가 필요 없다. */
 export const adminRedirectUrl = `${window.location.origin}/admin`;

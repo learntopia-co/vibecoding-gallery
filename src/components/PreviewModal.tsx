@@ -23,6 +23,11 @@ export function PreviewModal({ app, mode, notice, onModeChange, onFallback, onCl
               <span className="dot" />
               {CATEGORY_LABEL[app.category]}
             </span>
+            {app.engine && (
+              <span className="badge engine" title={`${app.engine}로 제작한 버전`}>
+                {app.engine}
+              </span>
+            )}
             <span className="preview-domain" title={app.url}>
               {displayUrl(app.url)}
             </span>

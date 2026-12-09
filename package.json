@@ -1,9 +1,9 @@
 {
-  "name": "vibecoding-gallery",
+  "name": "ltpa-apps-gallery",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "바이브코딩 웹앱 갤러리 — 만든 웹앱을 한눈에 (Vite + React + TypeScript)",
+  "description": "런토피아 웹앱 갤러리 — 만든 웹앱을 한눈에 (Vite + React + TypeScript)",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

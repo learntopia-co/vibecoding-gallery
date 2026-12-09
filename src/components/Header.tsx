@@ -5,7 +5,7 @@ export function Header() {
   return (
     <header className="site-header">
       <div className="container header-inner">
-        <a className="brand" href="/" aria-label="바이브코딩 갤러리 맨 위로">
+        <a className="brand" href="/" aria-label="런토피아 웹앱 갤러리 맨 위로">
           <span className="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
               <rect x="3.2" y="3.2" width="11.4" height="11.4" rx="3" fill="currentColor" opacity="0.95" />
@@ -13,8 +13,8 @@ export function Header() {
             </svg>
           </span>
           <span className="brand-text">
-            <strong>바이브코딩 갤러리</strong>
-            <span className="brand-sub">VIBE CODING ARCHIVE</span>
+            <strong>런토피아 웹앱 갤러리</strong>
+            <span className="brand-sub">LTPA APPS GALLERY</span>
           </span>
         </a>
 

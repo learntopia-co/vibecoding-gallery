@@ -42,13 +42,13 @@ export function toWebApp(value: unknown): WebApp | null {
   const description = typeof raw.description === 'string' ? raw.description.trim() : '';
   if (!title || !url || !isCategory(raw.category)) return null;
   const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : newId();
-  const engine = typeof raw.engine === 'string' && raw.engine.trim() ? raw.engine.trim().slice(0, 24) : undefined;
+  const engine = typeof raw.engine === 'string' && raw.engine.trim() ? raw.engine.trim().slice(0, 48) : undefined;
   return { id, title, url, category: raw.category, description, ...(engine ? { engine } : {}) };
 }
 
 export function toExportJson(apps: WebApp[]): string {
   const payload = {
-    app: 'vibecoding-gallery',
+    app: 'ltpa-apps-gallery',
     version: 2,
     exportedAt: new Date().toISOString(),
     apps,

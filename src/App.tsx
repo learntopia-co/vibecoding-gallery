@@ -17,8 +17,8 @@ export default function App() {
 
   useEffect(() => {
     document.title = isAdmin
-      ? '관리자 페이지 — 바이브코딩 갤러리'
-      : '바이브코딩 갤러리 — 만든 웹앱 한눈에';
+      ? '관리자 페이지 — 런토피아 웹앱 갤러리'
+      : '런토피아 웹앱 갤러리 — 만든 웹앱 한눈에';
   }, [isAdmin]);
 
   return isAdmin ? <AdminPage /> : <GalleryPage />;

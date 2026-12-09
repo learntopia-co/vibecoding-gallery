@@ -12,6 +12,8 @@ import { normalizeUrl, urlKey } from './storage';
 
 const TABLE = 'apps';
 const FETCH_TIMEOUT_MS = 9000;
+/** 만든 도구 배지는 줄바꿈으로 온전히 보여 주므로, 저장할 때 잘라 두는 길이도 넉넉히 둔다. */
+const ENGINE_MAX = 48;
 
 export class AppDataError extends Error {
   constructor(message: string) {
@@ -76,7 +78,7 @@ function toRecord(raw: unknown): WebApp | null {
   if (!id || !title || !url || !isCategory(row.category)) return null;
 
   const engine =
-    typeof row.engine === 'string' && row.engine.trim() ? row.engine.trim().slice(0, 24) : undefined;
+    typeof row.engine === 'string' && row.engine.trim() ? row.engine.trim().slice(0, ENGINE_MAX) : undefined;
   const status: AppStatus = isStatus(row.status) ? row.status : 'active';
   const sortOrder = typeof row.sort_order === 'number' && Number.isFinite(row.sort_order) ? row.sort_order : null;
   const createdAt = typeof row.created_at === 'string' ? row.created_at : null;
@@ -154,7 +156,7 @@ function draftToRow(draft: AppDraft) {
     url,
     category: draft.category,
     description: draft.description.trim().slice(0, 90),
-    engine: draft.engine?.trim() ? draft.engine.trim().slice(0, 24) : null,
+    engine: draft.engine?.trim() ? draft.engine.trim().slice(0, ENGINE_MAX) : null,
   };
 }
 
@@ -188,6 +190,21 @@ export async function updateApp(id: string, draft: AppDraft): Promise<WebApp> {
   const app = toRecord(response.data);
   if (!app) throw new AppDataError('수정 결과를 읽지 못했습니다.');
   return app;
+}
+
+/**
+ * 관리자: 목록 순서를 바꾼다. 바뀐 행만 sort_order 를 차례로 PATCH 하므로
+ * REST 에는 행 수만큼의 PATCH 요청이 간다. 중간에 실패하면 던져서 화면이 되돌릴 수 있게 한다.
+ */
+export async function updateAppOrder(changes: { id: string; sortOrder: number }[]): Promise<void> {
+  if (!supabase) throw new AppDataError('Supabase가 설정되지 않았습니다.');
+  for (const change of changes) {
+    if (!Number.isFinite(change.sortOrder)) continue;
+    const response = await withTimeout(
+      supabase.from(TABLE).update({ sort_order: change.sortOrder }).eq('id', change.id),
+    );
+    if (response.error) throw new AppDataError(errorText(response.error));
+  }
 }
 
 export async function setAppStatus(id: string, status: AppStatus): Promise<void> {

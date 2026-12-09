@@ -20,7 +20,7 @@ interface FormErrors {
 
 const TITLE_LIMIT = 60;
 const DESC_LIMIT = 90;
-const ENGINE_LIMIT = 24;
+const ENGINE_LIMIT = 48;
 
 export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppFormModalProps) {
   const editing = Boolean(initial);

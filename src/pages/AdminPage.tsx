@@ -8,6 +8,7 @@ import {
   insertMissingApps,
   setAppStatus,
   updateApp,
+  updateAppOrder,
   type AppDraft,
 } from '../lib/appsApi';
 import { parseImport, toExportJson, urlKey } from '../lib/storage';
@@ -68,6 +69,8 @@ export function AdminPage() {
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [orderBusy, setOrderBusy] = useState(false);
+  const [orderNote, setOrderNote] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const pushToast = useCallback((message: string, tone: 'success' | 'error' = 'success', action?: ToastState['action']) => {
@@ -153,6 +156,48 @@ export function AdminPage() {
     }
   };
 
+  /**
+   * 위/아래 버튼으로 순서를 바꾸고 public.apps.sort_order 에 저장한다.
+   * 화면에는 바로 반영(낙관적 갱신)하고, 실패하면 원래 순서로 되돌린다.
+   */
+  const moveApp = async (app: WebApp, direction: 'up' | 'down') => {
+    if (orderBusy) return;
+    const step = direction === 'up' ? -1 : 1;
+    const visibleIndex = visible.findIndex((item) => item.id === app.id);
+    const neighbour = visible[visibleIndex + step];
+    if (visibleIndex < 0 || !neighbour) return;
+
+    const next = [...records];
+    const from = next.findIndex((item) => item.id === app.id);
+    const to = next.findIndex((item) => item.id === neighbour.id);
+    if (from < 0 || to < 0 || from === to) return;
+    [next[from], next[to]] = [next[to], next[from]];
+
+    // 목록 전체를 10, 20, 30… 으로 정리해 sort_order 가 겹치지 않게 한다.
+    const numbered = next.map((item, index) => ({ ...item, sortOrder: (index + 1) * 10 }));
+    const before = new Map(records.map((item) => [item.id, item.sortOrder ?? null]));
+    const changes = numbered
+      .filter((item) => (before.get(item.id) ?? null) !== item.sortOrder)
+      .map((item) => ({ id: item.id, sortOrder: item.sortOrder as number }));
+    if (changes.length === 0) return;
+
+    const snapshot = records;
+    const newPosition = visibleIndex + step + 1;
+    setOrderNote('');
+    setRecords(numbered);
+    setOrderBusy(true);
+    try {
+      await updateAppOrder(changes);
+      await load(true);
+      setOrderNote(`‘${app.title}’ 자리를 ${newPosition}번째로 옮겼습니다. 공개 갤러리에도 같은 순서로 보입니다.`);
+    } catch (error) {
+      setRecords(snapshot);
+      pushToast(`순서를 저장하지 못했습니다. ${error instanceof Error ? error.message : ''}`.trim(), 'error');
+    } finally {
+      setOrderBusy(false);
+    }
+  };
+
   const askDelete = (app: WebApp) => {
     setConfirm({
       title: `‘${app.title}’을(를) 삭제할까요?`,
@@ -183,7 +228,7 @@ export function AdminPage() {
     const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
     const anchor = document.createElement('a');
     anchor.href = href;
-    anchor.download = `vibecoding-gallery-${stamp}.json`;
+    anchor.download = `ltpa-apps-gallery-${stamp}.json`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
@@ -246,7 +291,7 @@ export function AdminPage() {
     <div className="app-shell admin-shell">
       <header className="site-header admin-header">
         <div className="container header-inner">
-          <a className="brand" href="/" aria-label="바이브코딩 갤러리로 돌아가기">
+          <a className="brand" href="/" aria-label="런토피아 웹앱 갤러리로 돌아가기">
             <span className="brand-mark" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
                 <rect x="3.2" y="3.2" width="11.4" height="11.4" rx="3" fill="currentColor" opacity="0.95" />
@@ -254,7 +299,7 @@ export function AdminPage() {
               </svg>
             </span>
             <span className="brand-text">
-              <strong>바이브코딩 갤러리</strong>
+              <strong>런토피아 웹앱 갤러리</strong>
               <span className="brand-sub">ADMIN</span>
             </span>
           </a>
@@ -277,7 +322,7 @@ export function AdminPage() {
         <div className="container footer-inner">
           <div className="footer-brand">
             <Icon name="lock" size={12} />
-            <span className="footer-word">ADMIN · VIBECODING GALLERY</span>
+            <span className="footer-word">ADMIN · LTPA APPS GALLERY</span>
             <span className="footer-copy">© 2026 LEARNTOPIA All Rights Reserved</span>
           </div>
           <div className="footer-admin">
@@ -386,7 +431,8 @@ export function AdminPage() {
               <p className="eyebrow">Gallery admin</p>
               <h1 className="admin-title">관리자 페이지</h1>
               <p className="admin-sub">
-                앱을 추가·수정하거나 보관·삭제할 수 있습니다. 저장하면 공개 갤러리에 바로 반영됩니다.
+                앱을 추가·수정하거나 보관·삭제할 수 있습니다. 순서 열의 ↑ ↓ 버튼으로 목록 순서를 바꾸면
+                공개 갤러리에 바로 반영됩니다.
               </p>
             </div>
             <button type="button" className="btn btn-primary" onClick={() => setEditor({ mode: 'add' })}>
@@ -498,7 +544,35 @@ export function AdminPage() {
                               {CATEGORY_LABEL[app.category]}
                             </span>
                           </td>
-                          <td className="col-order mono">{app.sortOrder ?? '—'}</td>
+                          <td className="col-order">
+                            <div className="order-cell">
+                              <span className="order-value mono" title={`sort_order ${app.sortOrder ?? '없음'}`}>
+                                {app.sortOrder ?? '—'}
+                              </span>
+                              <span className="order-move">
+                                <button
+                                  type="button"
+                                  className="order-btn"
+                                  title="위로 이동"
+                                  aria-label={`${app.title} 위로 이동`}
+                                  onClick={() => void moveApp(app, 'up')}
+                                  disabled={orderBusy || index === 0}
+                                >
+                                  <Icon name="arrowUp" size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="order-btn"
+                                  title="아래로 이동"
+                                  aria-label={`${app.title} 아래로 이동`}
+                                  onClick={() => void moveApp(app, 'down')}
+                                  disabled={orderBusy || index === visible.length - 1}
+                                >
+                                  <Icon name="arrowDown" size={13} />
+                                </button>
+                              </span>
+                            </div>
+                          </td>
                           <td className="col-status">
                             <span className={`status-pill ${status}`}>{STATUS_LABEL[status]}</span>
                           </td>
@@ -561,6 +635,9 @@ export function AdminPage() {
             <div className="admin-board-foot">
               <span>
                 총 {counts.all}개 · 활성 {counts.active} · 보관 {counts.archived}
+              </span>
+              <span className="admin-order-note" role="status" aria-live="polite">
+                {orderBusy ? '순서를 저장하는 중…' : orderNote}
               </span>
               <span className="admin-hint">보관한 앱은 공개 갤러리에 보이지 않습니다 · 삭제는 되돌릴 수 없습니다</span>
             </div>
