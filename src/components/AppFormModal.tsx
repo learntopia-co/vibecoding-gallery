@@ -274,7 +274,7 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
                   </span>
                   <span className="cat-text">
                     <strong>{option === 'live' ? '라이브' : '스크린샷'}</strong>
-                    <span>{option === 'live' ? '사이트를 그대로, 안 되면 스크린샷' : '항상 스크린샷 이미지로'}</span>
+                    <span>{option === 'live' ? '사이트를 그대로' : '항상 스크린샷으로'}</span>
                   </span>
                   <span className="cat-check" aria-hidden="true">
                     {checked && <Icon name="check" size={10} strokeWidth={2.6} />}
