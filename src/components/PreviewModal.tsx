@@ -2,16 +2,18 @@ import { CATEGORY_LABEL, type PreviewMode, type WebApp } from '../types';
 import { displayUrl } from '../lib/preview';
 import { Modal } from './Modal';
 import { Icon } from './Icon';
-import { PreviewSurface } from './PreviewSurface';
+import { PreviewSurface, type LiveFallbackReason } from './PreviewSurface';
 
 interface PreviewModalProps {
   app: WebApp;
   mode: PreviewMode;
+  notice?: string;
   onModeChange: (appId: string, mode: PreviewMode) => void;
+  onFallback: (appId: string, reason: LiveFallbackReason) => void;
   onClose: () => void;
 }
 
-export function PreviewModal({ app, mode, onModeChange, onClose }: PreviewModalProps) {
+export function PreviewModal({ app, mode, notice, onModeChange, onFallback, onClose }: PreviewModalProps) {
   return (
     <Modal onClose={onClose} className="preview-panel" labelledBy="preview-title">
       <div className="preview-head">
@@ -32,12 +34,18 @@ export function PreviewModal({ app, mode, onModeChange, onClose }: PreviewModalP
         </button>
       </div>
 
-      <PreviewSurface app={app} mode={mode} interactive />
+      <PreviewSurface
+        app={app}
+        mode={mode}
+        notice={notice}
+        interactive
+        onFallback={(reason) => onFallback(app.id, reason)}
+      />
 
       <div className="preview-foot">
         <p className="preview-note">
-          <Icon name="image" size={12} />
-          스크린샷은 thum.io 캡처 · 라이브는 사이트를 그대로 불러옵니다.
+          <Icon name="monitor" size={12} />
+          라이브 미리보기가 열리지 않으면 스크린샷으로 바꿔 보여 드립니다.
         </p>
         <div className="preview-actions">
           <div className="mode-switch lg" role="group" aria-label="미리보기 모드">

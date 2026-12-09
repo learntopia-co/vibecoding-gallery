@@ -3,6 +3,12 @@ import type { PreviewMode, WebApp } from '../types';
 import { displayUrl, screenshotUrl } from '../lib/preview';
 import { Icon } from './Icon';
 
+/** 라이브 iframe이 이 시간 안에 load되지 않으면 스크린샷으로 자동 전환한다. */
+export const LIVE_TIMEOUT_MS = 4000;
+const LIVE_SLOW_MS = 1800;
+
+export type LiveFallbackReason = 'timeout' | 'blank';
+
 /**
  * 스크린샷을 캔버스에 축소해 그려 보고, 거의 단색(빈 화면)이면 폴백 UI로 바꾼다.
  * (예: 카메라 권한이 필요한 앱은 헤드리스 캡처에서 새하얀 이미지가 온다.)
@@ -98,15 +104,31 @@ function ScreenshotPreview({ app }: { app: WebApp }) {
   );
 }
 
-function LivePreview({ app, interactive }: { app: WebApp; interactive: boolean }) {
+function LivePreview({
+  app,
+  interactive,
+  onFallback,
+}: {
+  app: WebApp;
+  interactive: boolean;
+  onFallback?: (reason: LiveFallbackReason) => void;
+}) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const onFallbackRef = useRef(onFallback);
+  const reportedRef = useRef(false);
   const [scale, setScale] = useState(0.4);
   const [loaded, setLoaded] = useState(false);
   const [slow, setSlow] = useState(false);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    onFallbackRef.current = onFallback;
+  }, [onFallback]);
 
   useLayoutEffect(() => {
     const element = wrapRef.current;
-    if (!element) return;
+    if (!element) return undefined;
     const update = () => {
       const width = element.clientWidth;
       if (width > 0) setScale(width / 1280);
@@ -117,24 +139,75 @@ function LivePreview({ app, interactive }: { app: WebApp; interactive: boolean }
     return () => observer.disconnect();
   }, []);
 
+  // 주소가 바뀌면 상태 초기화
   useEffect(() => {
     setLoaded(false);
     setSlow(false);
-    const timer = window.setTimeout(() => setSlow(true), 9000);
-    return () => window.clearTimeout(timer);
+    reportedRef.current = false;
   }, [app.url]);
+
+  // 화면에 가까워진 뒤에야 시간을 재기 시작한다 (lazy iframe이 늦게 뜨는 것을 실패로 보지 않도록).
+  useEffect(() => {
+    const element = wrapRef.current;
+    if (!element || visible) return undefined;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return undefined;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '240px' },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [visible, app.url]);
+
+  const report = useCallback((reason: LiveFallbackReason) => {
+    if (reportedRef.current) return;
+    reportedRef.current = true;
+    onFallbackRef.current?.(reason);
+  }, []);
+
+  useEffect(() => {
+    if (!visible || loaded) return undefined;
+    const slowTimer = window.setTimeout(() => setSlow(true), LIVE_SLOW_MS);
+    const fallbackTimer = window.setTimeout(() => report('timeout'), LIVE_TIMEOUT_MS);
+    return () => {
+      window.clearTimeout(slowTimer);
+      window.clearTimeout(fallbackTimer);
+    };
+  }, [visible, loaded, report]);
+
+  const handleLoad = () => {
+    if (reportedRef.current) return;
+    setLoaded(true);
+    // 같은 출처라면 내용이 비었는지 확인할 수 있다. 교차 출처는 확인하지 않고 그대로 둔다.
+    try {
+      const doc = frameRef.current?.contentDocument;
+      const body = doc?.body;
+      if (body && !body.textContent?.trim() && body.children.length === 0) report('blank');
+    } catch {
+      /* 교차 출처 — 판단 보류 */
+    }
+  };
 
   return (
     <div className="live-wrap" ref={wrapRef}>
       {!loaded && <span className="shimmer" aria-hidden="true" />}
       <iframe
         key={app.url}
+        ref={frameRef}
         src={app.url}
         title={`${app.title} 라이브 미리보기`}
         loading="lazy"
         referrerPolicy="no-referrer"
         tabIndex={interactive ? 0 : -1}
-        onLoad={() => setLoaded(true)}
+        onLoad={handleLoad}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
         style={{ width: 1280, height: 960, transform: `scale(${scale})` }}
       />
@@ -149,10 +222,13 @@ interface PreviewSurfaceProps {
   app: WebApp;
   mode: PreviewMode;
   interactive?: boolean;
+  /** 자동 폴백으로 스크린샷을 보여 줄 때의 안내 문구 */
+  notice?: string;
+  onFallback?: (reason: LiveFallbackReason) => void;
 }
 
 /** 카드와 확대 모달이 함께 쓰는 4:3 미리보기 화면. */
-export function PreviewSurface({ app, mode, interactive = false }: PreviewSurfaceProps) {
+export function PreviewSurface({ app, mode, interactive = false, notice, onFallback }: PreviewSurfaceProps) {
   return (
     <div
       className={`preview-frame aspect-[4/3] ${mode === 'live' ? 'is-live' : ''}`}
@@ -163,7 +239,13 @@ export function PreviewSurface({ app, mode, interactive = false }: PreviewSurfac
       {mode === 'screenshot' ? (
         <ScreenshotPreview app={app} />
       ) : (
-        <LivePreview app={app} interactive={interactive} />
+        <LivePreview app={app} interactive={interactive} onFallback={onFallback} />
+      )}
+      {notice && mode === 'screenshot' && (
+        <span className="preview-notice" role="status">
+          <Icon name="image" size={10} />
+          {notice}
+        </span>
       )}
     </div>
   );

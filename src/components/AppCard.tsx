@@ -1,20 +1,21 @@
 import type { KeyboardEvent } from 'react';
-import { CATEGORY_LABEL, type PreviewMode, type WebApp } from '../types';
+import { CATEGORY_LABEL, statusOf, type PreviewMode, type WebApp } from '../types';
 import { displayUrl } from '../lib/preview';
 import { Icon } from './Icon';
-import { PreviewSurface } from './PreviewSurface';
+import { PreviewSurface, type LiveFallbackReason } from './PreviewSurface';
 
 interface AppCardProps {
   app: WebApp;
   index: number;
   mode: PreviewMode;
+  /** 자동 폴백 안내 문구 (있을 때만) */
+  notice?: string;
   onModeChange: (appId: string, mode: PreviewMode) => void;
   onPreview: (appId: string) => void;
-  onEdit: (app: WebApp) => void;
-  onDelete: (app: WebApp) => void;
+  onFallback: (appId: string, reason: LiveFallbackReason) => void;
 }
 
-export function AppCard({ app, index, mode, onModeChange, onPreview, onEdit, onDelete }: AppCardProps) {
+export function AppCard({ app, index, mode, notice, onModeChange, onPreview, onFallback }: AppCardProps) {
   const openPreview = () => onPreview(app.id);
   const onPreviewKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -28,6 +29,7 @@ export function AppCard({ app, index, mode, onModeChange, onPreview, onEdit, onD
       className="app-card"
       data-app-id={app.id}
       data-category={app.category}
+      data-app-status={statusOf(app)}
       style={{ animationDelay: `${Math.min(index, 8) * 45}ms` }}
     >
       <div className="card-top">
@@ -71,7 +73,12 @@ export function AppCard({ app, index, mode, onModeChange, onPreview, onEdit, onD
         onClick={openPreview}
         onKeyDown={onPreviewKeyDown}
       >
-        <PreviewSurface app={app} mode={mode} />
+        <PreviewSurface
+          app={app}
+          mode={mode}
+          notice={notice}
+          onFallback={(reason) => onFallback(app.id, reason)}
+        />
         <span className="expand-hint">
           <Icon name="expand" size={11} />
           크게 보기
@@ -94,20 +101,6 @@ export function AppCard({ app, index, mode, onModeChange, onPreview, onEdit, onD
           <span>사이트 열기</span>
           <Icon name="external" size={13} />
         </a>
-        <div className="card-actions">
-          <button type="button" className="icon-btn" title="수정" aria-label={`${app.title} 수정`} onClick={() => onEdit(app)}>
-            <Icon name="edit" size={15} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn danger"
-            title="삭제"
-            aria-label={`${app.title} 삭제`}
-            onClick={() => onDelete(app)}
-          >
-            <Icon name="trash" size={15} />
-          </button>
-        </div>
       </div>
     </article>
   );

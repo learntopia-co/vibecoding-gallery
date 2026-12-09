@@ -9,7 +9,8 @@ interface AppFormModalProps {
   initial: WebApp | null;
   existingUrls: string[];
   onClose: () => void;
-  onSave: (draft: { title: string; url: string; category: Category; description: string; engine?: string }) => void;
+  /** 성공하면 부모가 모달을 닫는다. 실패하면 던져서 이 폼 안에 사유를 보여 준다. */
+  onSave: (draft: { title: string; url: string; category: Category; description: string; engine?: string }) => Promise<void>;
 }
 
 interface FormErrors {
@@ -30,19 +31,28 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
   const [engine, setEngine] = useState(initial?.engine ?? '');
   const [errors, setErrors] = useState<FormErrors>({});
   const [suggestion, setSuggestion] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const titleRef = useRef<HTMLInputElement>(null);
 
   const handleUrlBlur = () => {
-    if (title.trim()) return;
+    const currentTitle = titleRef.current?.value ?? title;
+    if (currentTitle.trim()) return;
     const suggested = suggestTitle(url.trim());
     if (suggested) {
       setSuggestion(suggested);
       setTitle((current) => (current.trim() ? current : suggested));
+      // 자동으로 채운 제목을 그대로 두지 않고 바로 덮어쓸 수 있게 전체 선택해 둔다.
+      window.requestAnimationFrame(() => {
+        const element = titleRef.current;
+        if (element && element.value) element.setSelectionRange(0, element.value.length);
+      });
     }
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submitting) return;
     const normalized = normalizeUrl(url);
     const nextErrors: FormErrors = {};
 
@@ -64,13 +74,25 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
       return;
     }
 
-    onSave({
-      title: title.trim().slice(0, TITLE_LIMIT),
-      url: normalized,
-      category,
-      description: description.trim().slice(0, DESC_LIMIT),
-      ...(engine.trim() ? { engine: engine.trim().slice(0, ENGINE_LIMIT) } : {}),
-    });
+    setSubmitting(true);
+    setSaveError('');
+    try {
+      await onSave({
+        title: title.trim().slice(0, TITLE_LIMIT),
+        url: normalized,
+        category,
+        description: description.trim().slice(0, DESC_LIMIT),
+        ...(engine.trim() ? { engine: engine.trim().slice(0, ENGINE_LIMIT) } : {}),
+      });
+    } catch (error) {
+      setSaveError(
+        error instanceof Error && error.message
+          ? `저장하지 못했습니다. ${error.message}`
+          : '저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -80,7 +102,9 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
           <p className="panel-eyebrow">{editing ? 'Edit app' : 'New app'}</p>
           <h2 id="form-title">{editing ? '웹앱 수정' : '새 웹앱 추가'}</h2>
           <p className="panel-sub">
-            {editing ? '주소·제목·카테고리를 고치면 카드가 바로 갱신됩니다.' : '주소만 있으면 미리보기까지 자동으로 채워집니다.'}
+            {editing
+              ? '고친 내용은 저장하는 즉시 갤러리에 반영됩니다.'
+              : '주소만 있으면 미리보기까지 자동으로 채워집니다.'}
           </p>
         </div>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="닫기">
@@ -220,16 +244,22 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
           <p className="field-hint">카드에 작은 배지로 붙습니다. 비워 두면 표시되지 않아요.</p>
         </div>
 
+        {saveError && (
+          <p className="form-error" role="alert">
+            {saveError}
+          </p>
+        )}
+
         <div className="form-foot">
           <span className="form-note">
-            <Icon name="check" size={12} /> 이 브라우저에만 저장됩니다
+            <Icon name="check" size={12} /> Supabase에 바로 저장됩니다
           </span>
           <div className="form-buttons">
-            <button type="button" className="btn btn-ghost" onClick={onClose}>
+            <button type="button" className="btn btn-ghost" onClick={onClose} disabled={submitting}>
               취소
             </button>
-            <button type="submit" className="btn btn-primary">
-              {editing ? '수정 저장' : '갤러리에 추가'}
+            <button type="submit" className="btn btn-primary" disabled={submitting} aria-busy={submitting}>
+              {submitting ? '저장 중…' : editing ? '수정 저장' : '갤러리에 추가'}
             </button>
           </div>
         </div>

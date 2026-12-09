@@ -96,6 +96,41 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M13 6l6 6-6 6" />
     </>
   ),
+  lock: (
+    <>
+      <rect x="4.5" y="10.5" width="15" height="10" rx="2.4" />
+      <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
+      <path d="M12 14.5v2" />
+    </>
+  ),
+  logout: (
+    <>
+      <path d="M14.5 4.5h3a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5h-3" />
+      <path d="M10 8l-4 4 4 4" />
+      <path d="M6 12h8" />
+    </>
+  ),
+  archive: (
+    <>
+      <rect x="3.5" y="4" width="17" height="4.6" rx="1.4" />
+      <path d="M5 8.6V18a1.8 1.8 0 0 0 1.8 1.8h10.4A1.8 1.8 0 0 0 19 18V8.6" />
+      <path d="M9.5 12.5h5" />
+    </>
+  ),
+  database: (
+    <>
+      <ellipse cx="12" cy="6" rx="7.5" ry="2.8" />
+      <path d="M4.5 6v12c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8V6" />
+      <path d="M4.5 12c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8" />
+    </>
+  ),
+  alert: (
+    <>
+      <path d="M12 4.5l8.5 15H3.5l8.5-15Z" />
+      <path d="M12 10v4.2" />
+      <path d="M12 17h.01" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof PATHS;

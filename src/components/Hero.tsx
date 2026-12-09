@@ -7,11 +7,14 @@ interface HeroProps {
   total: number;
   picked: CategoryFilter;
   onPick: (category: CategoryFilter) => void;
+  /** 컬렉션 패널 하단 문구 — DB 연결 여부에 따라 달라진다. */
+  storageLabel: string;
+  storageValue: string;
 }
 
 const CATEGORIES: Category[] = ['business', 'life'];
 
-export function Hero({ business, life, total, picked, onPick }: HeroProps) {
+export function Hero({ business, life, total, picked, onPick, storageLabel, storageValue }: HeroProps) {
   const counts: Record<Category, number> = { business, life };
 
   return (
@@ -25,21 +28,21 @@ export function Hero({ business, life, total, picked, onPick }: HeroProps) {
             <span className="accent">한 화면에.</span>
           </h1>
           <p className="hero-lede">
-            직접 만든 웹앱을 스크린샷으로 훑어보고, 필요할 때 바로 열어 보세요.
-            <br className="hero-br" /> 추가하거나 고친 목록은 이 브라우저에 그대로 남습니다.
+            직접 만든 웹앱을 라이브 화면으로 바로 훑어보고, 필요할 때 열어 보세요.
+            <br className="hero-br" /> 목록은 관리자 페이지에서 고치면 모든 화면에 그대로 반영됩니다.
           </p>
           <ul className="hero-tags" aria-label="갤러리 기능">
             <li>
-              <Icon name="image" size={12} />
-              4:3 스크린샷
-            </li>
-            <li>
               <Icon name="monitor" size={12} />
-              라이브 임베드
+              4:3 라이브 미리보기
             </li>
             <li>
-              <Icon name="download" size={12} />
-              JSON 백업
+              <Icon name="image" size={12} />
+              스크린샷 대체
+            </li>
+            <li>
+              <Icon name="lock" size={12} />
+              관리자 전용 편집
             </li>
           </ul>
         </div>
@@ -79,8 +82,8 @@ export function Hero({ business, life, total, picked, onPick }: HeroProps) {
           </div>
 
           <div className="collection-foot">
-            <span>이 브라우저에 저장됨</span>
-            <span className="mono">localStorage</span>
+            <span>{storageLabel}</span>
+            <span className="mono">{storageValue}</span>
           </div>
         </aside>
       </div>

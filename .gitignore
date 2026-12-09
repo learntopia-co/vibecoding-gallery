@@ -7,3 +7,9 @@ dist
 .thumb-test.jpg
 .test-*.png
 .t-*.png
+.vercel
+
+# 환경변수 (.env.example만 커밋)
+.env
+.env.local
+.env.*.local
