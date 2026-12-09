@@ -18,7 +18,7 @@ export default function App() {
   useEffect(() => {
     document.title = isAdmin
       ? '관리자 페이지 — 런토피아 웹앱 갤러리'
-      : '런토피아 웹앱 갤러리 — 만든 웹앱 한눈에';
+      : '런토피아 웹앱 갤러리 — 사업과 생활에 도움이 되는 앱 모음';
   }, [isAdmin]);
 
   return isAdmin ? <AdminPage /> : <GalleryPage />;

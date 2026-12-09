@@ -110,5 +110,6 @@ export const SEED_APPS: WebApp[] = [
 ];
 
 export function seedApps(): WebApp[] {
-  return SEED_APPS.map((app) => ({ ...app }));
+  // DB 미연결 폴백 — 공개 화면 기본값은 라이브(실패 시 스크린샷 자동 전환).
+  return SEED_APPS.map((app) => ({ ...app, previewMode: app.previewMode ?? 'live' }));
 }

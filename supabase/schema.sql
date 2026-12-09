@@ -46,10 +46,17 @@ create table if not exists public.apps (
   description text not null default '',
   engine      text,
   status      text not null default 'active' check (status in ('active', 'archived')),
+  -- 공개 화면 미리보기 방식: live = 라이브 먼저(실패 시 스크린샷), screenshot = 항상 스크린샷
+  preview_mode text not null default 'live' check (preview_mode in ('live', 'screenshot')),
   sort_order  int  not null default 0,
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
+
+-- 이미 만든 테이블에도 같은 컬럼을 더한다(여러 번 실행해도 안전).
+alter table public.apps
+  add column if not exists preview_mode text not null default 'live'
+  check (preview_mode in ('live', 'screenshot'));
 
 create index if not exists apps_active_order_idx on public.apps (status, sort_order, created_at);
 

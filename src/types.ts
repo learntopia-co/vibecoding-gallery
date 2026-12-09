@@ -17,6 +17,11 @@ export interface WebApp {
   engine?: string;
   /** DB에서 읽은 값. 시드(폴백) 항목처럼 값이 없으면 'active'로 본다. */
   status?: AppStatus;
+  /**
+   * 공개 화면이 이 앱을 어떻게 보여 줄지 — 'live'(라이브 먼저, 실패하면 스크린샷) 또는
+   * 'screenshot'(처음부터 스크린샷). 값이 없으면 'live'로 본다.
+   */
+  previewMode?: PreviewMode;
   sortOrder?: number | null;
   createdAt?: string | null;
   updatedAt?: string | null;
@@ -36,6 +41,19 @@ export const STATUS_LABEL: Record<AppStatus, string> = {
   active: '활성',
   archived: '보관',
 };
+
+export const PREVIEW_MODE_LABEL: Record<PreviewMode, string> = {
+  live: '라이브',
+  screenshot: '스크린샷',
+};
+
+export function isPreviewMode(value: unknown): value is PreviewMode {
+  return value === 'live' || value === 'screenshot';
+}
+
+export function previewModeOf(app: WebApp): PreviewMode {
+  return app.previewMode ?? 'live';
+}
 
 export function isCategory(value: unknown): value is Category {
   return value === 'business' || value === 'life';

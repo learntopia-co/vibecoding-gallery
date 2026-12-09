@@ -6,6 +6,7 @@ import {
   deleteApp,
   fetchAllApps,
   insertMissingApps,
+  setAppPreviewMode,
   setAppStatus,
   updateApp,
   updateAppOrder,
@@ -17,6 +18,7 @@ import {
   CATEGORY_HINT,
   CATEGORY_LABEL,
   STATUS_LABEL,
+  previewModeOf,
   statusOf,
   type AppStatus,
   type Category,
@@ -92,7 +94,10 @@ export function AdminPage() {
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [orderBusy, setOrderBusy] = useState(false);
   const [orderNote, setOrderNote] = useState('');
-  /** 관리자 미리보기 확인 — 앱별로 고른 모드(기본 라이브) */
+  /**
+   * 저장 전 잠깐 보여 줄 모드. 저장된 값(preview_mode)이 기본이고,
+   * 토글을 누른 즉시 화면을 바꿔 두었다가 PATCH 결과에 따라 확정/되돌린다.
+   */
   const [previewModes, setPreviewModes] = useState<Record<string, PreviewMode>>({});
   const [previewId, setPreviewId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -153,11 +158,35 @@ export function AdminPage() {
 
   const previewApp = previewId ? records.find((app) => app.id === previewId) ?? null : null;
 
-  /** 관리자 확인용 미리보기 모드 — 기본값은 공개 화면과 같은 라이브 */
-  const previewModeFor = (appId: string): PreviewMode => previewModes[appId] ?? 'live';
+  /** 이 앱의 미리보기 모드 — 저장된 값(공개 화면과 같은 값)이 기본 */
+  const previewModeFor = (app: WebApp): PreviewMode => previewModes[app.id] ?? previewModeOf(app);
 
-  const setPreviewMode = (appId: string, mode: PreviewMode) => {
-    setPreviewModes((previous) => ({ ...previous, [appId]: mode }));
+  /**
+   * 미리보기 모드 선택을 public.apps.preview_mode 에 바로 저장한다.
+   * '스크린샷'을 고르면 공개 갤러리 카드·크게 보기가 라이브 iframe 없이 스크린샷으로 그려진다.
+   */
+  const changePreviewMode = async (app: WebApp, mode: PreviewMode) => {
+    const previousStored = previewModeOf(app);
+    if (previousStored === mode) {
+      setPreviewModes((previous) => ({ ...previous, [app.id]: mode }));
+      return;
+    }
+    setPreviewModes((previous) => ({ ...previous, [app.id]: mode }));
+    try {
+      await setAppPreviewMode(app.id, mode);
+      setRecords((previous) => previous.map((item) => (item.id === app.id ? { ...item, previewMode: mode } : item)));
+      pushToast(
+        mode === 'screenshot'
+          ? `‘${app.title}’을(를) 스크린샷으로 표시합니다 — 공개 화면에도 바로 반영됩니다`
+          : `‘${app.title}’을(를) 라이브로 표시합니다 — 공개 화면에도 바로 반영됩니다`,
+      );
+    } catch (error) {
+      setPreviewModes((previous) => ({ ...previous, [app.id]: previousStored }));
+      pushToast(
+        `미리보기 방식을 저장하지 못했습니다. ${error instanceof Error ? error.message : ''}`.trim(),
+        'error',
+      );
+    }
   };
 
   const nextSortOrder = useMemo(() => {
@@ -311,6 +340,59 @@ export function AdminPage() {
     }
   };
 
+  /**
+   * '맨 위' / '맨 아래' — 해당 목록(섹션 또는 현재 탭)의 처음/끝으로 옮긴다.
+   * 목록 안의 행 자리 순서만 새로 배열하고 sort_order 를 10, 20, 30… 으로 다시 매겨
+   * 값이 겹치지 않게 한다. 실패하면 화면을 원래 순서로 되돌린다.
+   */
+  const moveAppToEdge = async (app: WebApp, edge: 'top' | 'bottom', section?: Category) => {
+    if (orderBusy) return;
+    const list = section ? activeSections[section] : visible;
+    const index = list.findIndex((item) => item.id === app.id);
+    if (index < 0) return;
+    if ((edge === 'top' && index === 0) || (edge === 'bottom' && index === list.length - 1)) return;
+
+    const reordered = [...list];
+    const [moving] = reordered.splice(index, 1);
+    if (edge === 'top') reordered.unshift(moving);
+    else reordered.push(moving);
+
+    // records 를 활성 → 보관, sort_order 순으로 정렬한 뒤 옮길 목록의 자리만 새 순서로 채운다.
+    const ordered = [...records].sort((a, b) => {
+      const left = statusOf(a) === 'active' ? 0 : 1;
+      const right = statusOf(b) === 'active' ? 0 : 1;
+      return left - right || bySortOrder(a, b);
+    });
+    const inList = new Set(list.map((item) => item.id));
+    const queue = [...reordered];
+    const next = ordered.map((item) => (inList.has(item.id) ? (queue.shift() as WebApp) : item));
+    const numbered = next.map((item, position) => ({ ...item, sortOrder: (position + 1) * 10 }));
+
+    const before = new Map(records.map((item) => [item.id, item.sortOrder ?? null]));
+    const changes = numbered
+      .filter((item) => (before.get(item.id) ?? null) !== item.sortOrder)
+      .map((item) => ({ id: item.id, sortOrder: item.sortOrder as number }));
+    if (changes.length === 0) return;
+
+    const snapshot = records;
+    const label = section ? `${CATEGORY_LABEL[section]} 목록` : filter === 'archived' ? '보관 목록' : '전체 목록';
+    setOrderNote('');
+    setRecords(numbered);
+    setOrderBusy(true);
+    try {
+      await updateAppOrder(changes);
+      await load(true);
+      setOrderNote(
+        `‘${app.title}’을(를) ${label} ${edge === 'top' ? '맨 위' : '맨 아래'}로 옮겼습니다. 공개 갤러리에도 같은 순서로 보입니다.`,
+      );
+    } catch (error) {
+      setRecords(snapshot);
+      pushToast(`순서를 저장하지 못했습니다. ${error instanceof Error ? error.message : ''}`.trim(), 'error');
+    } finally {
+      setOrderBusy(false);
+    }
+  };
+
   /** 활성 탭의 카테고리 섹션 표 + 다른 탭의 단일 표가 함께 쓰는 표 렌더러. */
   const renderList = (list: WebApp[], section?: Category) => {
     const move = section ? moveAppInSection : moveApp;
@@ -333,7 +415,7 @@ export function AdminPage() {
             {list.map((app, index) => {
               const status = statusOf(app);
               const busy = pendingId === app.id;
-              const mode = previewModeFor(app.id);
+              const mode = previewModeFor(app);
               return (
                 <tr key={app.id} data-app-id={app.id} data-status={status} data-category={app.category}>
                   <td className="col-no mono">{String(index + 1).padStart(2, '0')}</td>
@@ -362,8 +444,9 @@ export function AdminPage() {
                         <button
                           type="button"
                           aria-pressed={mode === 'live'}
-                          title="라이브 화면으로 확인"
-                          onClick={() => setPreviewMode(app.id, 'live')}
+                          title="라이브로 표시 (공개 화면에 바로 반영)"
+                          onClick={() => void changePreviewMode(app, 'live')}
+                          disabled={busy}
                         >
                           <Icon name="monitor" size={11} />
                           <span className="mode-label">라이브</span>
@@ -371,8 +454,9 @@ export function AdminPage() {
                         <button
                           type="button"
                           aria-pressed={mode === 'screenshot'}
-                          title="스크린샷으로 확인"
-                          onClick={() => setPreviewMode(app.id, 'screenshot')}
+                          title="스크린샷으로 표시 (공개 화면에 바로 반영)"
+                          onClick={() => void changePreviewMode(app, 'screenshot')}
+                          disabled={busy}
                         >
                           <Icon name="image" size={11} />
                           <span className="mode-label">스크린샷</span>
@@ -398,6 +482,16 @@ export function AdminPage() {
                       <span className="order-move">
                         <button
                           type="button"
+                          className="order-btn edge"
+                          title={section ? `${CATEGORY_LABEL[section]} 목록 맨 위로` : '목록 맨 위로'}
+                          aria-label={`${app.title} 맨 위로 이동`}
+                          onClick={() => void moveAppToEdge(app, 'top', section)}
+                          disabled={orderBusy || index === 0}
+                        >
+                          <Icon name="toTop" size={13} strokeWidth={2} />
+                        </button>
+                        <button
+                          type="button"
                           className="order-btn"
                           title={section ? `${CATEGORY_LABEL[section]} 목록에서 위로 이동` : '위로 이동'}
                           aria-label={`${app.title} 위로 이동`}
@@ -415,6 +509,16 @@ export function AdminPage() {
                           disabled={orderBusy || index === list.length - 1}
                         >
                           <Icon name="arrowDown" size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="order-btn edge"
+                          title={section ? `${CATEGORY_LABEL[section]} 목록 맨 아래로` : '목록 맨 아래로'}
+                          aria-label={`${app.title} 맨 아래로 이동`}
+                          onClick={() => void moveAppToEdge(app, 'bottom', section)}
+                          disabled={orderBusy || index === list.length - 1}
+                        >
+                          <Icon name="toBottom" size={13} strokeWidth={2} />
                         </button>
                       </span>
                     </div>
@@ -712,8 +816,8 @@ export function AdminPage() {
               <h1 className="admin-title">관리자 페이지</h1>
               <p className="admin-sub">
                 앱을 추가·수정하거나 보관·삭제할 수 있습니다. 활성 탭은 비즈니스·라이프 두 목록으로 나뉘고,
-                각 목록의 ↑ ↓ 버튼으로 그 안에서 순서를 바꾸면 공개 갤러리에 바로 반영됩니다.
-                미리보기 열에서 라이브/스크린샷을 골라 확인할 수 있습니다.
+                각 목록의 맨 위·위로·아래로·맨 아래 버튼으로 그 안에서 순서를 바꾸면 공개 갤러리에 바로 반영됩니다.
+                미리보기 열에서 <strong>스크린샷</strong>을 고르면 공개 화면도 라이브 없이 스크린샷으로 보입니다.
               </p>
             </div>
             <button type="button" className="btn btn-primary" onClick={() => setEditor({ mode: 'add' })}>
@@ -864,10 +968,16 @@ export function AdminPage() {
       {previewApp && (
         <PreviewModal
           app={previewApp}
-          mode={previewModeFor(previewApp.id)}
+          mode={previewModeFor(previewApp)}
           admin
-          onModeChange={setPreviewMode}
-          onFallback={(appId) => setPreviewMode(appId, 'screenshot')}
+          onModeChange={(appId, mode) => {
+            const target = records.find((item) => item.id === appId);
+            if (target) void changePreviewMode(target, mode);
+          }}
+          onFallback={(appId) => {
+            // 자동 폴백은 저장하지 않는다 — 저장된 설정은 관리자가 고른 값 그대로 둔다.
+            setPreviewModes((previous) => ({ ...previous, [appId]: 'screenshot' }));
+          }}
           onClose={() => setPreviewId(null)}
         />
       )}

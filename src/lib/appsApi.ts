@@ -1,13 +1,21 @@
 import { supabase } from './supabase';
 import { seedApps } from '../data/seed';
-import { isCategory, isStatus, type AppStatus, type Category, type WebApp } from '../types';
+import {
+  isCategory,
+  isPreviewMode,
+  isStatus,
+  type AppStatus,
+  type Category,
+  type PreviewMode,
+  type WebApp,
+} from '../types';
 import { normalizeUrl, urlKey } from './storage';
 
 /**
  * public.apps 테이블 접근 계층.
  * 스키마: id uuid · title text · url text unique · category text('business'|'life')
  *        · description text · engine text null · status text('active'|'archived')
- *        · sort_order int · created_at · updated_at
+ *        · preview_mode text('live'|'screenshot') · sort_order int · created_at · updated_at
  */
 
 const TABLE = 'apps';
@@ -40,6 +48,8 @@ export interface AppDraft {
   category: Category;
   description: string;
   engine?: string;
+  /** 없으면 기존 값을 건드리지 않는다(새 앱은 DB 기본값 'live'). */
+  previewMode?: PreviewMode;
 }
 
 function withTimeout<T>(thenable: PromiseLike<T>, ms = FETCH_TIMEOUT_MS): Promise<T> {
@@ -80,6 +90,7 @@ function toRecord(raw: unknown): WebApp | null {
   const engine =
     typeof row.engine === 'string' && row.engine.trim() ? row.engine.trim().slice(0, ENGINE_MAX) : undefined;
   const status: AppStatus = isStatus(row.status) ? row.status : 'active';
+  const previewMode: PreviewMode = isPreviewMode(row.preview_mode) ? row.preview_mode : 'live';
   const sortOrder = typeof row.sort_order === 'number' && Number.isFinite(row.sort_order) ? row.sort_order : null;
   const createdAt = typeof row.created_at === 'string' ? row.created_at : null;
   const updatedAt = typeof row.updated_at === 'string' ? row.updated_at : null;
@@ -92,6 +103,7 @@ function toRecord(raw: unknown): WebApp | null {
     description,
     ...(engine ? { engine } : {}),
     status,
+    previewMode,
     sortOrder,
     createdAt,
     updatedAt,
@@ -100,7 +112,7 @@ function toRecord(raw: unknown): WebApp | null {
 
 function seedFallback(reason: SeedReason, detail?: string): AppListResult {
   return {
-    apps: seedApps().map((app) => ({ ...app, status: app.status ?? 'active' })),
+    apps: seedApps().map((app) => ({ ...app, status: app.status ?? 'active', previewMode: app.previewMode ?? 'live' })),
     source: 'seed',
     reason,
     detail,
@@ -157,6 +169,7 @@ function draftToRow(draft: AppDraft) {
     category: draft.category,
     description: draft.description.trim().slice(0, 90),
     engine: draft.engine?.trim() ? draft.engine.trim().slice(0, ENGINE_MAX) : null,
+    ...(draft.previewMode ? { preview_mode: draft.previewMode } : {}),
   };
 }
 
@@ -166,7 +179,12 @@ export async function createApp(draft: AppDraft, sortOrder: number): Promise<Web
   const response = await withTimeout(
     supabase
       .from(TABLE)
-      .insert({ ...draftToRow(draft), status: 'active', sort_order: sortOrder })
+      .insert({
+        ...draftToRow(draft),
+        status: 'active',
+        preview_mode: draft.previewMode ?? 'live',
+        sort_order: sortOrder,
+      })
       .select('*')
       .single(),
   );
@@ -205,6 +223,18 @@ export async function updateAppOrder(changes: { id: string; sortOrder: number }[
     );
     if (response.error) throw new AppDataError(errorText(response.error));
   }
+}
+
+/**
+ * 관리자: 공개 화면 미리보기 방식을 바꾼다. '스크린샷'을 고르면 공개 카드·모달이
+ * 라이브 iframe 없이 곧바로 스크린샷으로 그려진다. 바뀐 값만 PATCH 한다.
+ */
+export async function setAppPreviewMode(id: string, mode: PreviewMode): Promise<void> {
+  if (!supabase) throw new AppDataError('Supabase가 설정되지 않았습니다.');
+  const response = await withTimeout(
+    supabase.from(TABLE).update({ preview_mode: mode }).eq('id', id),
+  );
+  if (response.error) throw new AppDataError(errorText(response.error));
 }
 
 export async function setAppStatus(id: string, status: AppStatus): Promise<void> {

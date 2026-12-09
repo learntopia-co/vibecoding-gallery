@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CATEGORY_LABEL, type CategoryFilter, type PreviewMode, type WebApp } from '../types';
+import { CATEGORY_LABEL, previewModeOf, type CategoryFilter, type PreviewMode, type WebApp } from '../types';
 import { fetchActiveApps, type SeedReason } from '../lib/appsApi';
 import { displayUrl } from '../lib/preview';
 import { Header } from '../components/Header';
@@ -100,8 +100,12 @@ export function GalleryPage() {
 
   const previewApp = previewId ? apps.find((app) => app.id === previewId) ?? null : null;
 
-  /** 기본 미리보기 모드는 라이브. 자동 폴백으로 바뀐 값만 기억한다. */
-  const modeFor = (appId: string): PreviewMode => modes[appId] ?? 'live';
+  /**
+   * 앱마다 관리자가 정한 값(preview_mode)을 따른다. '스크린샷'이면 라이브 iframe 을 아예 만들지 않고,
+   * '라이브'면 라이브를 먼저 띄우고 4초 안에 안 열리면 그 카드만 스크린샷으로 바꾼다.
+   */
+  const modeFor = (app: WebApp): PreviewMode =>
+    previewModeOf(app) === 'screenshot' ? 'screenshot' : modes[app.id] ?? 'live';
 
   /** 라이브가 4초 안에 열리지 않거나 비어 있으면 조용히 스크린샷으로 바꾼다. */
   const handleFallback = (appId: string, reason: LiveFallbackReason) => {
@@ -211,7 +215,7 @@ export function GalleryPage() {
                     key={app.id}
                     app={app}
                     index={index}
-                    mode={modeFor(app.id)}
+                    mode={modeFor(app)}
                     onPreview={setPreviewId}
                     onFallback={handleFallback}
                   />
@@ -232,7 +236,7 @@ export function GalleryPage() {
                 <p>
                   {query.trim()
                     ? '다른 검색어로 찾아보거나 필터를 풀어 보세요.'
-                    : '관리자 페이지에서 새 웹앱을 추가하면 이 자리에 카드가 나타납니다.'}
+                    : '새 앱을 준비하고 있어요. 곧 이 자리에 카드가 나타납니다.'}
                 </p>
                 <div className="empty-actions">
                   <button type="button" className="btn btn-ghost" onClick={resetFilters}>
@@ -269,7 +273,7 @@ export function GalleryPage() {
       {previewApp && (
         <PreviewModal
           app={previewApp}
-          mode={modeFor(previewApp.id)}
+          mode={modeFor(previewApp)}
           onFallback={handleFallback}
           onClose={() => setPreviewId(null)}
         />

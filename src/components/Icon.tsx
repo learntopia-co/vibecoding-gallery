@@ -98,6 +98,22 @@ const PATHS: Record<string, ReactNode> = {
   ),
   arrowUp: <path d="M12 19V5M6 11l6-6 6 6" />,
   arrowDown: <path d="M12 5v14M6 13l6 6 6-6" />,
+  /** 맨 위로 — 끝에 막대를 두어 한 칸 이동(↑)과 구분한다. */
+  toTop: (
+    <>
+      <path d="M5 4.5h14" />
+      <path d="M12 20V8.2" />
+      <path d="M6.6 13.4 12 8l5.4 5.4" />
+    </>
+  ),
+  /** 맨 아래로 */
+  toBottom: (
+    <>
+      <path d="M5 19.5h14" />
+      <path d="M12 4v11.8" />
+      <path d="M6.6 10.6 12 16l5.4-5.4" />
+    </>
+  ),
   lock: (
     <>
       <rect x="4.5" y="10.5" width="15" height="10" rx="2.4" />
@@ -133,6 +149,13 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M12 17h.01" />
     </>
   ),
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4.1" />
+      <path d="M12 2.6v2.1M12 19.3v2.1M2.6 12h2.1M19.3 12h2.1M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5" />
+    </>
+  ),
+  moon: <path d="M20 14.4A8.2 8.2 0 0 1 9.6 4a8.3 8.3 0 1 0 10.4 10.4Z" />,
 };
 
 export type IconName = keyof typeof PATHS;

@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { CATEGORY_HINT, CATEGORY_LABEL, type Category, type WebApp } from '../types';
+import { CATEGORY_HINT, CATEGORY_LABEL, previewModeOf, type Category, type PreviewMode, type WebApp } from '../types';
 import { normalizeUrl } from '../lib/storage';
 import { suggestTitle } from '../lib/preview';
 import { Modal } from './Modal';
@@ -10,7 +10,14 @@ interface AppFormModalProps {
   existingUrls: string[];
   onClose: () => void;
   /** 성공하면 부모가 모달을 닫는다. 실패하면 던져서 이 폼 안에 사유를 보여 준다. */
-  onSave: (draft: { title: string; url: string; category: Category; description: string; engine?: string }) => Promise<void>;
+  onSave: (draft: {
+    title: string;
+    url: string;
+    category: Category;
+    description: string;
+    engine?: string;
+    previewMode: PreviewMode;
+  }) => Promise<void>;
 }
 
 interface FormErrors {
@@ -29,6 +36,7 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
   const [category, setCategory] = useState<Category>(initial?.category ?? 'business');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [engine, setEngine] = useState(initial?.engine ?? '');
+  const [previewMode, setPreviewMode] = useState<PreviewMode>(initial ? previewModeOf(initial) : 'live');
   const [errors, setErrors] = useState<FormErrors>({});
   const [suggestion, setSuggestion] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -83,6 +91,7 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
         category,
         description: description.trim().slice(0, DESC_LIMIT),
         ...(engine.trim() ? { engine: engine.trim().slice(0, ENGINE_LIMIT) } : {}),
+        previewMode,
       });
     } catch (error) {
       setSaveError(
@@ -242,6 +251,39 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
             onChange={(event) => setEngine(event.target.value)}
           />
           <p className="field-hint">카드에 작은 배지로 붙습니다. 비워 두면 표시되지 않아요.</p>
+        </div>
+
+        <div className="field">
+          <span className="label-like" id="preview-mode-label">
+            공개 화면 미리보기
+          </span>
+          <div className="category-pick preview-mode-pick" role="radiogroup" aria-labelledby="preview-mode-label">
+            {(['live', 'screenshot'] as PreviewMode[]).map((option) => {
+              const checked = previewMode === option;
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  className={`cat-option preview-mode-option${checked ? ' is-on' : ''}`}
+                  onClick={() => setPreviewMode(option)}
+                >
+                  <span className="cat-ico">
+                    <Icon name={option === 'live' ? 'monitor' : 'image'} size={16} />
+                  </span>
+                  <span className="cat-text">
+                    <strong>{option === 'live' ? '라이브' : '스크린샷'}</strong>
+                    <span>{option === 'live' ? '사이트를 그대로, 안 되면 스크린샷' : '항상 스크린샷 이미지로'}</span>
+                  </span>
+                  <span className="cat-check" aria-hidden="true">
+                    {checked && <Icon name="check" size={10} strokeWidth={2.6} />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="field-hint">공개 갤러리 카드와 크게 보기에 바로 적용됩니다.</p>
         </div>
 
         {saveError && (

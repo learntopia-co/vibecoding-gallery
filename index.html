@@ -5,14 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="theme-color" content="#F4F1E9" />
-    <title>런토피아 웹앱 갤러리 — 만든 웹앱 한눈에</title>
+    <title>런토피아 웹앱 갤러리 — 사업과 생활에 도움이 되는 앱 모음</title>
     <meta
       name="description"
-      content="런토피아가 만든 웹앱을 4:3 라이브 미리보기로 한 화면에서 보는 갤러리. 카테고리 필터·검색·Google 로그인 관리자 페이지."
+      content="런토피아 웹앱 갤러리 — 사업과 일상에 바로 쓰는 앱을 4:3 미리보기로 한 화면에서 확인하고 열어 보세요. 카테고리 필터·검색 제공."
     />
     <meta property="og:title" content="런토피아 웹앱 갤러리" />
     <meta property="og:site_name" content="LTPA Apps Gallery" />
-    <meta property="og:description" content="런토피아가 만들어 온 웹앱을, 한 화면에. 4:3 라이브 미리보기 · 카테고리 필터 · 관리자 페이지." />
+    <meta
+      property="og:description"
+      content="여러분의 사업과 생활에 도움이 되는 앱 모음. 4:3 미리보기 · 카테고리 필터 · 검색."
+    />
     <meta property="og:type" content="website" />
     <link
       rel="preload"
@@ -21,6 +24,14 @@
       type="font/woff2"
       crossorigin="anonymous"
     />
+    <script>
+      // 첫 페인트 전에 저장된 화면 모드를 적용한다(라이트 → 다크 깜빡임 방지).
+      try {
+        var mode = localStorage.getItem('ltpa-theme') === 'dark' ? 'dark' : 'light';
+        document.documentElement.dataset.theme = mode;
+        document.documentElement.style.colorScheme = mode;
+      } catch (error) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

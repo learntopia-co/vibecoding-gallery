@@ -23,26 +23,26 @@ export function Hero({ business, life, total, picked, onPick, storageLabel, stor
         <div className="hero-copy">
           <p className="eyebrow">LTPA Apps Gallery</p>
           <h1 className="hero-title">
-            만들어 온 웹앱을,
+            여러분의 사업과 생활에
             <br />
-            <span className="accent">한 화면에.</span>
+            <span className="accent">도움이 되는 앱 모음.</span>
           </h1>
           <p className="hero-lede">
-            직접 만든 웹앱을 미리보기로 바로 훑어보고, 필요할 때 열어 보세요.
-            <br className="hero-br" /> 목록은 관리자 페이지에서 고치면 모든 화면에 그대로 반영됩니다.
+            업무와 일상에 바로 쓸 수 있는 웹앱을 미리보기로 확인하고, 필요할 때 바로 열어 보세요.
+            <br className="hero-br" /> 새 앱은 계속 추가됩니다.
           </p>
           <ul className="hero-tags" aria-label="갤러리 기능">
             <li>
               <Icon name="monitor" size={12} />
-              4:3 미리보기
+              미리보기로 한눈에
             </li>
             <li>
-              <Icon name="image" size={12} />
-              카드에서 바로 확인
+              <Icon name="expand" size={12} />
+              카드에서 바로 열기
             </li>
             <li>
-              <Icon name="lock" size={12} />
-              관리자 전용 편집
+              <Icon name="layers" size={12} />
+              업무 · 일상 도구
             </li>
           </ul>
         </div>
