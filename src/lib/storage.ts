@@ -3,8 +3,10 @@ import { seedApps } from '../data/seed';
 
 export const STORAGE_KEY = 'vibecoding-gallery:v1';
 
+const STORAGE_VERSION = 2;
+
 interface StoredPayload {
-  version: 1;
+  version: number;
   apps: WebApp[];
 }
 
@@ -55,7 +57,14 @@ export function loadApps(): WebApp[] {
     const parsed: unknown = JSON.parse(raw);
     const list = Array.isArray(parsed) ? parsed : (parsed as { apps?: unknown } | null)?.apps;
     if (!Array.isArray(list)) return seedApps();
-    return list.map(toWebApp).filter((app): app is WebApp => app !== null);
+    const apps = list.map(toWebApp).filter((app): app is WebApp => app !== null);
+    const version = Array.isArray(parsed) ? 1 : Number((parsed as { version?: unknown } | null)?.version ?? 1);
+    if (version >= STORAGE_VERSION) return apps;
+    // 이전 버전 저장분: 사용자가 직접 추가한 항목은 그대로 두고,
+    // 새로 정리된 기본 목록(주소 기준)을 뒤에 채워 넣는다.
+    const known = new Set(apps.map((app) => app.url));
+    const merged = [...apps, ...seedApps().filter((seed) => !known.has(seed.url))];
+    return merged;
   } catch {
     return seedApps();
   }
@@ -63,7 +72,7 @@ export function loadApps(): WebApp[] {
 
 export function saveApps(apps: WebApp[]): void {
   try {
-    const payload: StoredPayload = { version: 1, apps };
+    const payload: StoredPayload = { version: STORAGE_VERSION, apps };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch {
     throw new QuotaError('저장 공간이 가득 찼어요');
