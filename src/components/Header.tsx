@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
+import logoSquare from '../assets/brand/learntopia-logo-square.svg';
 import { applyTheme, readTheme, saveTheme, type ThemeMode } from '../lib/theme';
 
 /** 공개 갤러리 상단 바 — 런토피아 링크·화면 모드·관리자 입구. */
@@ -20,10 +21,7 @@ export function Header() {
       <div className="container header-inner">
         <a className="brand" href="/" aria-label="런토피아 웹앱 갤러리 맨 위로">
           <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
-              <rect x="3.2" y="3.2" width="11.4" height="11.4" rx="3" fill="currentColor" opacity="0.95" />
-              <rect x="9.6" y="9.6" width="11.2" height="11.2" rx="3" fill="currentColor" opacity="0.55" />
-            </svg>
+            <img className="brand-mark-img" src={logoSquare} alt="" width={36} height={36} />
           </span>
           <span className="brand-text">
             <strong>런토피아 웹앱 갤러리</strong>

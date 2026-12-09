@@ -9,6 +9,7 @@ import { AppCard } from '../components/AppCard';
 import { PreviewModal } from '../components/PreviewModal';
 import { Toast, type ToastState } from '../components/Toast';
 import { Icon } from '../components/Icon';
+import logoSquare from '../assets/brand/learntopia-logo-square.svg';
 import type { LiveFallbackReason } from '../components/PreviewSurface';
 
 type Source = 'loading' | 'db' | 'seed';
@@ -256,7 +257,7 @@ export function GalleryPage() {
       <footer className="site-footer">
         <div className="container footer-inner">
           <div className="footer-brand">
-            <Icon name="layers" size={13} />
+            <img className="footer-logo" src={logoSquare} alt="" width={16} height={16} aria-hidden="true" />
             <span className="footer-word">LTPA APPS GALLERY</span>
             <span className="footer-copy">© 2026 LEARNTOPIA All Rights Reserved</span>
           </div>

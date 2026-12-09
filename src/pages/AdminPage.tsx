@@ -26,6 +26,7 @@ import {
   type WebApp,
 } from '../types';
 import { Icon } from '../components/Icon';
+import logoSquare from '../assets/brand/learntopia-logo-square.svg';
 import { AppFormModal } from '../components/AppFormModal';
 import { ConfirmDialog, type ConfirmState } from '../components/ConfirmDialog';
 import { PreviewModal } from '../components/PreviewModal';
@@ -695,10 +696,7 @@ export function AdminPage() {
         <div className="container header-inner">
           <a className="brand" href="/" aria-label="런토피아 웹앱 갤러리로 돌아가기">
             <span className="brand-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
-                <rect x="3.2" y="3.2" width="11.4" height="11.4" rx="3" fill="currentColor" opacity="0.95" />
-                <rect x="9.6" y="9.6" width="11.2" height="11.2" rx="3" fill="currentColor" opacity="0.55" />
-              </svg>
+              <img className="brand-mark-img" src={logoSquare} alt="" width={36} height={36} />
             </span>
             <span className="brand-text">
               <strong>런토피아 웹앱 갤러리</strong>
@@ -723,7 +721,7 @@ export function AdminPage() {
       <footer className="site-footer">
         <div className="container footer-inner">
           <div className="footer-brand">
-            <Icon name="lock" size={12} />
+            <img className="footer-logo" src={logoSquare} alt="" width={15} height={15} aria-hidden="true" />
             <span className="footer-word">ADMIN · LTPA APPS GALLERY</span>
             <span className="footer-copy">© 2026 LEARNTOPIA All Rights Reserved</span>
           </div>
