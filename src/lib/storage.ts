@@ -3,7 +3,7 @@ import { seedApps } from '../data/seed';
 
 export const STORAGE_KEY = 'vibecoding-gallery:v1';
 
-const STORAGE_VERSION = 4;
+const STORAGE_VERSION = 5;
 
 interface StoredPayload {
   version: number;
@@ -72,7 +72,14 @@ export function loadApps(): WebApp[] {
       if (!seed || app.engine) return app;
       return seed.engine ? { ...app, engine: seed.engine } : app;
     });
-    return [...upgraded, ...seeds.filter((seed) => !known.has(urlKey(seed.url)))];
+    // 기본 목록 순서대로 정렬하고, 사용자가 직접 추가한 항목은 뒤에 둔다.
+    const order = new Map(seeds.map((seed, index) => [urlKey(seed.url), index]));
+    const ordered = [...upgraded].sort((a, b) => {
+      const ai = order.get(urlKey(a.url)) ?? Number.MAX_SAFE_INTEGER;
+      const bi = order.get(urlKey(b.url)) ?? Number.MAX_SAFE_INTEGER;
+      return ai - bi;
+    });
+    return [...ordered, ...seeds.filter((seed) => !known.has(urlKey(seed.url)))];
   } catch {
     return seedApps();
   }
