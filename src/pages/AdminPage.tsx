@@ -17,7 +17,10 @@ import { displayUrl } from '../lib/preview';
 import {
   CATEGORY_HINT,
   CATEGORY_LABEL,
+  CATEGORY_ORDER,
+  hasHtmlDoc,
   STATUS_LABEL,
+  appHref,
   previewModeOf,
   statusOf,
   type AppStatus,
@@ -45,9 +48,7 @@ const ENV_SAMPLE = `VITE_SUPABASE_URL=https://<프로젝트>.supabase.co
 VITE_SUPABASE_ANON_KEY=<anon public 키>
 VITE_ADMIN_EMAILS=${adminEmails.join(',')}`;
 
-/** 활성 탭에서 섹션을 나누는 순서와 색 · 제목 */
-const CATEGORY_ORDER: Category[] = ['business', 'life'];
-
+/** 활성 탭에서 섹션을 나누는 순서 — 비즈니스 → HTML → 라이프 */
 /** sort_order 오름차순, 같으면 만든 날짜 순 — 서버 정렬과 같은 규칙. */
 function bySortOrder(a: WebApp, b: WebApp): number {
   const left = a.sortOrder ?? Number.POSITIVE_INFINITY;
@@ -154,10 +155,12 @@ export function AdminPage() {
   const activeSections = useMemo(() => {
     const build = (category: Category) =>
       records.filter((app) => statusOf(app) === 'active' && app.category === category).sort(bySortOrder);
-    return { business: build('business'), life: build('life') } as Record<Category, WebApp[]>;
+    const sections = {} as Record<Category, WebApp[]>;
+    for (const category of CATEGORY_ORDER) sections[category] = build(category);
+    return sections;
   }, [records]);
 
-  const activeTotal = activeSections.business.length + activeSections.life.length;
+  const activeTotal = CATEGORY_ORDER.reduce((total, category) => total + activeSections[category].length, 0);
 
   const previewApp = previewId ? records.find((app) => app.id === previewId) ?? null : null;
 
@@ -210,7 +213,10 @@ export function AdminPage() {
     return max + 10;
   }, [records]);
 
-  const existingUrls = useMemo(() => records.map((app) => urlKey(app.url)), [records]);
+  const existingUrls = useMemo(
+    () => records.filter((app) => app.url).map((app) => urlKey(app.url as string)),
+    [records],
+  );
 
   const handleSave = async (draft: AppDraft) => {
     if (editor?.mode === 'edit') {
@@ -440,9 +446,14 @@ export function AdminPage() {
                       <strong>{app.title}</strong>
                       <span className="admin-app-meta">
                         {app.engine && <span className="badge engine">{app.engine}</span>}
-                        <a href={app.url} target="_blank" rel="noopener noreferrer" title={app.url}>
-                          <Icon name="link" size={10} />
-                          {displayUrl(app.url)}
+                        <a
+                          href={appHref(app)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={app.url ?? '업로드한 HTML 문서 (/view)'}
+                        >
+                          <Icon name={app.url ? 'link' : 'monitor'} size={10} />
+                          {app.url ? displayUrl(app.url) : '내장 HTML · /view'}
                         </a>
                       </span>
                       {app.description && <span className="admin-app-desc">{app.description}</span>}
@@ -456,28 +467,35 @@ export function AdminPage() {
                   </td>
                   <td className="col-preview">
                     <div className="admin-preview-cell">
-                      <div className="mode-switch admin-mode" role="group" aria-label={`${app.title} 미리보기 모드`}>
-                        <button
-                          type="button"
-                          aria-pressed={mode === 'live'}
-                          title="라이브로 표시 (공개 화면에 바로 반영)"
-                          onClick={() => void changePreviewMode(app, 'live')}
-                          disabled={busy}
-                        >
+                      {hasHtmlDoc(app) ? (
+                        <span className="mode-switch admin-mode is-html" title="업로드한 HTML 문서를 그대로 미리보기로 그립니다">
                           <Icon name="monitor" size={11} />
-                          <span className="mode-label">라이브</span>
-                        </button>
-                        <button
-                          type="button"
-                          aria-pressed={mode === 'screenshot'}
-                          title="스크린샷으로 표시 (공개 화면에 바로 반영)"
-                          onClick={() => void changePreviewMode(app, 'screenshot')}
-                          disabled={busy}
-                        >
-                          <Icon name="image" size={11} />
-                          <span className="mode-label">스크린샷</span>
-                        </button>
-                      </div>
+                          <span className="mode-label">HTML</span>
+                        </span>
+                      ) : (
+                        <div className="mode-switch admin-mode" role="group" aria-label={`${app.title} 미리보기 모드`}>
+                          <button
+                            type="button"
+                            aria-pressed={mode === 'live'}
+                            title="라이브로 표시 (공개 화면에 바로 반영)"
+                            onClick={() => void changePreviewMode(app, 'live')}
+                            disabled={busy}
+                          >
+                            <Icon name="monitor" size={11} />
+                            <span className="mode-label">라이브</span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={mode === 'screenshot'}
+                            title="스크린샷으로 표시 (공개 화면에 바로 반영)"
+                            onClick={() => void changePreviewMode(app, 'screenshot')}
+                            disabled={busy}
+                          >
+                            <Icon name="image" size={11} />
+                            <span className="mode-label">스크린샷</span>
+                          </button>
+                        </div>
+                      )}
                       <button
                         type="button"
                         className="icon-btn preview-open"
@@ -652,7 +670,7 @@ export function AdminPage() {
       }
       const drafts: AppDraft[] = result.apps.map((app) => ({
         title: app.title,
-        url: app.url,
+        url: app.url ?? '',
         category: app.category,
         description: app.description,
         ...(app.engine ? { engine: app.engine } : {}),
@@ -831,8 +849,9 @@ export function AdminPage() {
               <p className="eyebrow">Gallery admin</p>
               <h1 className="admin-title">관리자 페이지</h1>
               <p className="admin-sub">
-                앱을 추가·수정하거나 보관·삭제할 수 있습니다. 활성 탭은 비즈니스·라이프 두 목록으로 나뉘고,
+                앱을 추가·수정하거나 보관·삭제할 수 있습니다. 활성 탭은 비즈니스·HTML·라이프 세 목록으로 나뉘고,
                 각 목록의 맨 위·위로·아래로·맨 아래 버튼으로 그 안에서 순서를 바꾸면 공개 갤러리에 바로 반영됩니다.
+                HTML 파일을 올린 앱은 카드 미리보기가 그 문서로 그려지고, 주소가 없으면 연결링크가 /view/… 로 열립니다.
                 미리보기 열에서 <strong>스크린샷</strong>을 고르면 공개 화면도 라이브 없이 스크린샷으로 보입니다.
               </p>
             </div>
@@ -974,7 +993,11 @@ export function AdminPage() {
       {editor && (
         <AppFormModal
           initial={editor.mode === 'edit' ? editor.app : null}
-          existingUrls={editor.mode === 'edit' ? existingUrls.filter((url) => url !== urlKey(editor.app.url)) : existingUrls}
+          existingUrls={
+            editor.mode === 'edit'
+              ? existingUrls.filter((url) => url !== (editor.app.url ? urlKey(editor.app.url) : ''))
+              : existingUrls
+          }
           onClose={() => setEditor(null)}
           onSave={handleSave}
         />

@@ -13,15 +13,20 @@ import { normalizeUrl, urlKey } from './storage';
 
 /**
  * public.apps 테이블 접근 계층.
- * 스키마: id uuid · title text · url text unique · category text('business'|'life')
- *        · description text · engine text null · status text('active'|'archived')
+ * 스키마: id uuid · title text · url text null unique · category text('business'|'html'|'life')
+ *        · description text · engine text null · html_content text null · status text('active'|'archived')
  *        · preview_mode text('live'|'screenshot') · sort_order int · created_at · updated_at
+ *
+ * url 은 비어 있을 수 있다 — 그때는 html_content(업로드한 단일 HTML 문서)로만 등록되고
+ * 공개 화면의 연결링크는 `/view/{id}` 를 가리킨다.
  */
 
 const TABLE = 'apps';
 const FETCH_TIMEOUT_MS = 9000;
 /** 만든 도구 배지는 줄바꿈으로 온전히 보여 주므로, 저장할 때 잘라 두는 길이도 넉넉히 둔다. */
 const ENGINE_MAX = 48;
+/** HTML 문서는 DB text 컬럼에 그대로 넣는다. 실손실을 막기 위해 넉넉한 상한만 둔다. */
+export const HTML_MAX = 3_000_000;
 
 export class AppDataError extends Error {
   constructor(message: string) {
@@ -44,10 +49,13 @@ export interface AppListResult {
 
 export interface AppDraft {
   title: string;
+  /** 빈 문자열이면 htmlContent 만으로 등록한다(url 은 null). */
   url: string;
   category: Category;
   description: string;
   engine?: string;
+  /** 업로드한 HTML 문서. null/빈 값이면 HTML 을 지운다. */
+  htmlContent?: string | null;
   /** 없으면 기존 값을 건드리지 않는다(새 앱은 DB 기본값 'live'). */
   previewMode?: PreviewMode;
 }
@@ -83,9 +91,12 @@ function toRecord(raw: unknown): WebApp | null {
   const row = raw as Record<string, unknown>;
   const id = typeof row.id === 'string' ? row.id.trim() : '';
   const title = typeof row.title === 'string' ? row.title.trim() : '';
-  const url = typeof row.url === 'string' ? normalizeUrl(row.url) : null;
+  const url = typeof row.url === 'string' && row.url.trim() ? normalizeUrl(row.url) : null;
   const description = typeof row.description === 'string' ? row.description.trim() : '';
-  if (!id || !title || !url || !isCategory(row.category)) return null;
+  const htmlContent =
+    typeof row.html_content === 'string' && row.html_content.trim() ? row.html_content : null;
+  // 주소도 HTML 문서도 없으면 보여 줄 것이 없다.
+  if (!id || !title || (!url && !htmlContent) || !isCategory(row.category)) return null;
 
   const engine =
     typeof row.engine === 'string' && row.engine.trim() ? row.engine.trim().slice(0, ENGINE_MAX) : undefined;
@@ -102,6 +113,7 @@ function toRecord(raw: unknown): WebApp | null {
     category: row.category,
     description,
     ...(engine ? { engine } : {}),
+    htmlContent,
     status,
     previewMode,
     sortOrder,
@@ -145,6 +157,15 @@ export async function fetchActiveApps(): Promise<AppListResult> {
   }
 }
 
+/** `/view/{id}` 전용 뷰어 — 공개 정책상 보이는(활성) 앱 하나를 id로 읽는다. */
+export async function fetchAppById(id: string): Promise<WebApp | null> {
+  if (!supabase) return null;
+  const response = await withTimeout(supabase.from(TABLE).select('*').eq('id', id).limit(1));
+  if (response.error) throw new AppDataError(errorText(response.error));
+  const row = ((response.data ?? []) as unknown[])[0];
+  return toRecord(row);
+}
+
 /** 관리자: 보관 항목까지 전부 읽는다. 실패는 숨기지 않고 던진다. */
 export async function fetchAllApps(): Promise<WebApp[]> {
   if (!supabase) throw new AppDataError('Supabase가 설정되지 않았습니다.');
@@ -161,14 +182,21 @@ export async function fetchAllApps(): Promise<WebApp[]> {
 }
 
 function draftToRow(draft: AppDraft) {
-  const url = normalizeUrl(draft.url);
-  if (!url) throw new AppDataError('주소 형식을 확인해 주세요.');
+  const rawUrl = draft.url.trim();
+  const htmlContent = draft.htmlContent && draft.htmlContent.trim() ? draft.htmlContent : null;
+  const url = rawUrl ? normalizeUrl(rawUrl) : null;
+  if (rawUrl && !url) throw new AppDataError('주소 형식을 확인해 주세요.');
+  if (!url && !htmlContent) throw new AppDataError('주소 또는 HTML 파일 중 하나는 있어야 합니다.');
+  if (htmlContent && htmlContent.length > HTML_MAX) {
+    throw new AppDataError('HTML 파일이 너무 큽니다. 3MB 이하 파일을 올려 주세요.');
+  }
   return {
     title: draft.title.trim().slice(0, 60),
     url,
     category: draft.category,
     description: draft.description.trim().slice(0, 90),
     engine: draft.engine?.trim() ? draft.engine.trim().slice(0, ENGINE_MAX) : null,
+    html_content: htmlContent,
     ...(draft.previewMode ? { preview_mode: draft.previewMode } : {}),
   };
 }
@@ -254,7 +282,7 @@ export async function deleteApp(id: string): Promise<void> {
 /** JSON 가져오기 — 이미 있는 주소는 건너뛰고 새 항목만 넣는다. */
 export async function insertMissingApps(drafts: AppDraft[], startOrder: number, existingApps: WebApp[]) {
   if (!supabase) throw new AppDataError('Supabase가 설정되지 않았습니다.');
-  const known = new Set(existingApps.map((app) => urlKey(app.url)));
+  const known = new Set(existingApps.filter((app) => app.url).map((app) => urlKey(app.url as string)));
   const fresh: AppDraft[] = [];
   let skipped = 0;
   for (const draft of drafts) {

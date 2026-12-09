@@ -1,7 +1,16 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { CATEGORY_HINT, CATEGORY_LABEL, previewModeOf, type Category, type PreviewMode, type WebApp } from '../types';
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  CATEGORY_HINT,
+  CATEGORY_LABEL,
+  CATEGORY_ORDER,
+  previewModeOf,
+  type Category,
+  type PreviewMode,
+  type WebApp,
+} from '../types';
 import { normalizeUrl } from '../lib/storage';
 import { suggestTitle } from '../lib/preview';
+import { HTML_MAX } from '../lib/appsApi';
 import { Modal } from './Modal';
 import { Icon } from './Icon';
 
@@ -16,6 +25,7 @@ interface AppFormModalProps {
     category: Category;
     description: string;
     engine?: string;
+    htmlContent?: string | null;
     previewMode: PreviewMode;
   }) => Promise<void>;
 }
@@ -23,11 +33,33 @@ interface AppFormModalProps {
 interface FormErrors {
   url?: string;
   title?: string;
+  html?: string;
 }
 
 const TITLE_LIMIT = 60;
 const DESC_LIMIT = 90;
 const ENGINE_LIMIT = 48;
+
+/** 카테고리 선택 카드의 아이콘 — HTML 은 문서를 그리는 모니터로 표시한다. */
+const CATEGORY_ICON: Record<Category, 'grid' | 'monitor' | 'sparkle'> = {
+  business: 'grid',
+  html: 'monitor',
+  life: 'sparkle',
+};
+
+function formatBytes(length: number): string {
+  if (length < 1024) return `${length} B`;
+  if (length < 1024 * 1024) return `${(length / 1024).toFixed(1)} KB`;
+  return `${(length / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function countLines(text: string): number {
+  let lines = 1;
+  for (let index = 0; index < text.length; index += 1) {
+    if (text.charCodeAt(index) === 10) lines += 1;
+  }
+  return lines;
+}
 
 export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppFormModalProps) {
   const editing = Boolean(initial);
@@ -37,11 +69,17 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
   const [description, setDescription] = useState(initial?.description ?? '');
   const [engine, setEngine] = useState(initial?.engine ?? '');
   const [previewMode, setPreviewMode] = useState<PreviewMode>(initial ? previewModeOf(initial) : 'live');
+  /** 업로드한 HTML 문서 — null 이면 HTML 없음(수정 시 HTML 제거). */
+  const [htmlContent, setHtmlContent] = useState<string | null>(initial?.htmlContent ?? null);
+  const [htmlName, setHtmlName] = useState(initial?.htmlContent ? '등록된 HTML 문서' : '');
+  const [showHtmlPreview, setShowHtmlPreview] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [suggestion, setSuggestion] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState('');
   const titleRef = useRef<HTMLInputElement>(null);
+  const urlRef = useRef<HTMLInputElement>(null);
+  const htmlInputRef = useRef<HTMLInputElement>(null);
 
   const handleUrlBlur = () => {
     const currentTitle = titleRef.current?.value ?? title;
@@ -58,17 +96,63 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
     }
   };
 
+  /** HTML 파일을 읽어 htmlContent 에 담는다. 제목이 비어 있으면 파일명으로 채운다. */
+  const handleHtmlFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const looksHtml = /\.(html?|htm)$/i.test(file.name) || file.type === 'text/html';
+    if (!looksHtml) {
+      setErrors((previous) => ({ ...previous, html: 'HTML 파일(.html, .htm)만 올릴 수 있어요.' }));
+      return;
+    }
+    if (file.size > HTML_MAX) {
+      setErrors((previous) => ({ ...previous, html: 'HTML 파일이 너무 큽니다. 3MB 이하 파일을 올려 주세요.' }));
+      return;
+    }
+
+    try {
+      const text = await file.text();
+      if (!text.trim()) {
+        setErrors((previous) => ({ ...previous, html: '내용이 비어 있는 HTML 파일이에요.' }));
+        return;
+      }
+      const firstHtml = !htmlContent;
+      setHtmlContent(text);
+      setHtmlName(file.name);
+      setShowHtmlPreview(false);
+      setErrors((previous) => ({ ...previous, html: undefined, url: undefined }));
+      // 처음 HTML 을 붙이는 순간이면 카테고리도 HTML 목록으로 맞춰 준다.
+      if (firstHtml) setCategory('html');
+      const bare = file.name.replace(/\.(html?|htm)$/i, '').replace(/[_-]+/g, ' ').trim();
+      if (bare && !(titleRef.current?.value ?? title).trim()) {
+        setTitle(bare.slice(0, TITLE_LIMIT));
+      }
+    } catch {
+      setErrors((previous) => ({ ...previous, html: '파일을 읽지 못했습니다. 다시 시도해 주세요.' }));
+    }
+  };
+
+  const removeHtml = () => {
+    setHtmlContent(null);
+    setHtmlName('');
+    setShowHtmlPreview(false);
+    setErrors((previous) => ({ ...previous, html: undefined }));
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting) return;
-    const normalized = normalizeUrl(url);
+    const rawUrl = url.trim();
+    const normalized = rawUrl ? normalizeUrl(rawUrl) : null;
     const nextErrors: FormErrors = {};
 
-    if (!url.trim()) {
-      nextErrors.url = '주소를 입력해 주세요.';
-    } else if (!normalized) {
+    if (!rawUrl && !htmlContent) {
+      nextErrors.url = '웹앱 주소를 넣거나 HTML 파일을 올려 주세요. 둘 중 하나는 있어야 해요.';
+    } else if (rawUrl && !normalized) {
       nextErrors.url = 'http(s) 주소 형식이 아니에요. 예: https://my-app.vercel.app';
-    } else if (existingUrls.includes(normalized)) {
+    } else if (normalized && existingUrls.includes(normalized)) {
       nextErrors.url = '이미 갤러리에 담긴 주소예요.';
     }
 
@@ -77,8 +161,9 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
     }
 
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0 || !normalized) {
+    if (Object.keys(nextErrors).length > 0) {
       if (nextErrors.title) titleRef.current?.focus();
+      else if (nextErrors.url) urlRef.current?.focus();
       return;
     }
 
@@ -87,10 +172,11 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
     try {
       await onSave({
         title: title.trim().slice(0, TITLE_LIMIT),
-        url: normalized,
+        url: normalized ?? '',
         category,
         description: description.trim().slice(0, DESC_LIMIT),
         ...(engine.trim() ? { engine: engine.trim().slice(0, ENGINE_LIMIT) } : {}),
+        htmlContent,
         previewMode,
       });
     } catch (error) {
@@ -113,7 +199,7 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
           <p className="panel-sub">
             {editing
               ? '고친 내용은 저장하는 즉시 갤러리에 반영됩니다.'
-              : '주소만 있으면 미리보기까지 자동으로 채워집니다.'}
+              : '주소를 넣거나 HTML 파일을 올리면 미리보기까지 자동으로 채워집니다.'}
           </p>
         </div>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="닫기">
@@ -124,10 +210,11 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
       <form className="app-form" onSubmit={handleSubmit} noValidate>
         <div className="field">
           <label htmlFor="app-url">
-            웹앱 주소 <span className="req">필수</span>
+            웹앱 주소 <span className="opt">선택</span>
           </label>
           <input
             id="app-url"
+            ref={urlRef}
             className={`input mono-input${errors.url ? ' is-invalid' : ''}`}
             type="text"
             inputMode="url"
@@ -150,7 +237,100 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
             </p>
           ) : (
             <p className="field-hint" id="url-hint">
-              https:// 는 생략해도 자동으로 붙습니다.
+              https:// 는 생략해도 자동으로 붙습니다. HTML 파일만 올리면 주소는 비워 두세요.
+            </p>
+          )}
+        </div>
+
+        <div className="field">
+          <span className="label-like" id="html-file-label">
+            HTML 파일 <span className="opt">선택</span>
+          </span>
+          <div className={`html-file-box${htmlContent ? ' has-file' : ''}`}>
+            {htmlContent ? (
+              <div className="html-file">
+                <span className="html-file-ico" aria-hidden="true">
+                  <Icon name="monitor" size={14} />
+                </span>
+                <span className="html-file-text">
+                  <strong>{htmlName || '등록된 HTML 문서'}</strong>
+                  <span className="mono">
+                    {formatBytes(htmlContent.length)} · {countLines(htmlContent)}줄
+                  </span>
+                </span>
+                <span className="html-file-btns">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setShowHtmlPreview((value) => !value)}
+                    aria-pressed={showHtmlPreview}
+                  >
+                    <Icon name={showHtmlPreview ? 'close' : 'expand'} size={12} />
+                    {showHtmlPreview ? '미리보기 접기' : '미리보기'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => htmlInputRef.current?.click()}
+                    disabled={submitting}
+                  >
+                    <Icon name="upload" size={12} />
+                    교체
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm is-danger"
+                    onClick={removeHtml}
+                    disabled={submitting}
+                  >
+                    <Icon name="trash" size={12} />
+                    제거
+                  </button>
+                </span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="html-pick"
+                onClick={() => htmlInputRef.current?.click()}
+                disabled={submitting}
+                aria-labelledby="html-file-label"
+              >
+                <Icon name="upload" size={15} />
+                <span>
+                  <strong>HTML 파일 선택</strong>
+                  <span className="html-pick-sub">.html · .htm — 고르면 4:3 미리보기와 공유 링크가 만들어집니다</span>
+                </span>
+              </button>
+            )}
+            {showHtmlPreview && htmlContent && (
+              <div className="html-preview" data-html-preview="on">
+                <iframe
+                  title="HTML 미리보기"
+                  srcDoc={htmlContent}
+                  sandbox="allow-scripts allow-forms allow-popups allow-modals"
+                />
+              </div>
+            )}
+            <input
+              ref={htmlInputRef}
+              id="app-html-file"
+              type="file"
+              accept=".html,.htm,text/html"
+              hidden
+              onChange={(event) => void handleHtmlFile(event)}
+              aria-hidden="true"
+              tabIndex={-1}
+              data-testid="app-html-file"
+            />
+          </div>
+          {errors.html ? (
+            <p className="field-error">{errors.html}</p>
+          ) : (
+            <p className="field-hint">
+              {htmlContent
+                ? '등록한 HTML은 미리보기에 그대로 쓰이고, 주소가 없으면 연결링크가 /view/… 로 열립니다.'
+                : '주소와 HTML 파일 중 하나만 있어도 등록됩니다.'}
             </p>
           )}
         </div>
@@ -188,8 +368,8 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
           <span className="label-like" id="category-label">
             카테고리
           </span>
-          <div className="category-pick" role="radiogroup" aria-labelledby="category-label">
-            {(['business', 'life'] as Category[]).map((option) => {
+          <div className="category-pick cat-pick-3" role="radiogroup" aria-labelledby="category-label">
+            {CATEGORY_ORDER.map((option) => {
               const checked = category === option;
               return (
                 <button
@@ -201,7 +381,7 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
                   onClick={() => setCategory(option)}
                 >
                   <span className="cat-ico">
-                    <Icon name={option === 'business' ? 'grid' : 'sparkle'} size={16} />
+                    <Icon name={CATEGORY_ICON[option]} size={16} />
                   </span>
                   <span className="cat-text">
                     <strong>{CATEGORY_LABEL[option]}</strong>
@@ -253,38 +433,40 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
           <p className="field-hint">카드에 작은 배지로 붙습니다. 비워 두면 표시되지 않아요.</p>
         </div>
 
-        <div className="field">
-          <span className="label-like" id="preview-mode-label">
-            공개 화면 미리보기
-          </span>
-          <div className="category-pick preview-mode-pick" role="radiogroup" aria-labelledby="preview-mode-label">
-            {(['live', 'screenshot'] as PreviewMode[]).map((option) => {
-              const checked = previewMode === option;
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={checked}
-                  className={`cat-option preview-mode-option${checked ? ' is-on' : ''}`}
-                  onClick={() => setPreviewMode(option)}
-                >
-                  <span className="cat-ico">
-                    <Icon name={option === 'live' ? 'monitor' : 'image'} size={16} />
-                  </span>
-                  <span className="cat-text">
-                    <strong>{option === 'live' ? '라이브' : '스크린샷'}</strong>
-                    <span>{option === 'live' ? '사이트를 그대로' : '항상 스크린샷으로'}</span>
-                  </span>
-                  <span className="cat-check" aria-hidden="true">
-                    {checked && <Icon name="check" size={10} strokeWidth={2.6} />}
-                  </span>
-                </button>
-              );
-            })}
+        {!htmlContent && (
+          <div className="field">
+            <span className="label-like" id="preview-mode-label">
+              공개 화면 미리보기
+            </span>
+            <div className="category-pick preview-mode-pick" role="radiogroup" aria-labelledby="preview-mode-label">
+              {(['live', 'screenshot'] as PreviewMode[]).map((option) => {
+                const checked = previewMode === option;
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    className={`cat-option preview-mode-option${checked ? ' is-on' : ''}`}
+                    onClick={() => setPreviewMode(option)}
+                  >
+                    <span className="cat-ico">
+                      <Icon name={option === 'live' ? 'monitor' : 'image'} size={16} />
+                    </span>
+                    <span className="cat-text">
+                      <strong>{option === 'live' ? '라이브' : '스크린샷'}</strong>
+                      <span>{option === 'live' ? '사이트를 그대로' : '항상 스크린샷으로'}</span>
+                    </span>
+                    <span className="cat-check" aria-hidden="true">
+                      {checked && <Icon name="check" size={10} strokeWidth={2.6} />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="field-hint">공개 갤러리 카드와 크게 보기에 바로 적용됩니다.</p>
           </div>
-          <p className="field-hint">공개 갤러리 카드와 크게 보기에 바로 적용됩니다.</p>
-        </div>
+        )}
 
         {saveError && (
           <p className="form-error" role="alert">

@@ -1,4 +1,4 @@
-export type Category = 'business' | 'life';
+export type Category = 'business' | 'html' | 'life';
 
 export type CategoryFilter = 'all' | Category;
 
@@ -10,11 +10,14 @@ export type AppStatus = 'active' | 'archived';
 export interface WebApp {
   id: string;
   title: string;
-  url: string;
+  /** 외부 사이트 주소. HTML 파일만 등록한 앱은 null 이고 `/view/{id}` 로 연다. */
+  url: string | null;
   category: Category;
   description: string;
   /** 만든 도구·버전 (예: Gemini Canvas, AI Studio, Apps Script, Claude) */
   engine?: string;
+  /** 업로드한 단일 HTML 문서 원문. 있으면 미리보기를 이 문서로 그리고 `/view/{id}` 에서 연다. */
+  htmlContent?: string | null;
   /** DB에서 읽은 값. 시드(폴백) 항목처럼 값이 없으면 'active'로 본다. */
   status?: AppStatus;
   /**
@@ -29,13 +32,18 @@ export interface WebApp {
 
 export const CATEGORY_LABEL: Record<Category, string> = {
   business: '비즈니스',
+  html: 'HTML',
   life: '라이프',
 };
 
 export const CATEGORY_HINT: Record<Category, string> = {
   business: '업무 · 서비스 · 도구',
+  html: '단일 HTML · 문서 · 인터랙티브',
   life: '일상 · 취미 · 기록',
 };
+
+/** 카테고리를 나열하는 기본 순서 — 비즈니스 → HTML → 라이프. */
+export const CATEGORY_ORDER: Category[] = ['business', 'html', 'life'];
 
 export const STATUS_LABEL: Record<AppStatus, string> = {
   active: '활성',
@@ -56,7 +64,7 @@ export function previewModeOf(app: WebApp): PreviewMode {
 }
 
 export function isCategory(value: unknown): value is Category {
-  return value === 'business' || value === 'life';
+  return value === 'business' || value === 'html' || value === 'life';
 }
 
 export function isStatus(value: unknown): value is AppStatus {
@@ -65,4 +73,20 @@ export function isStatus(value: unknown): value is AppStatus {
 
 export function statusOf(app: WebApp): AppStatus {
   return app.status ?? 'active';
+}
+
+/** 업로드한 HTML 문서가 있으면 미리보기를 그 문서로 그린다. */
+export function hasHtmlDoc(app: WebApp): boolean {
+  return Boolean(app.htmlContent && app.htmlContent.trim());
+}
+
+/** 카드·모달의 연결링크 주소 — 외부 주소가 없으면 전용 뷰어(`/view/{id}`)로 연다. */
+export function appHref(app: WebApp): string {
+  return app.url ?? `/view/${app.id}`;
+}
+
+/** 연결링크 버튼 문구. */
+export function appLinkLabel(app: WebApp): string {
+  if (app.url) return '사이트 열기';
+  return 'HTML 열기';
 }

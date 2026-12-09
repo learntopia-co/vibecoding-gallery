@@ -1,4 +1,4 @@
-import { CATEGORY_LABEL, type PreviewMode, type WebApp } from '../types';
+import { CATEGORY_LABEL, appHref, appLinkLabel, hasHtmlDoc, type PreviewMode, type WebApp } from '../types';
 import { displayUrl } from '../lib/preview';
 import { Modal } from './Modal';
 import { Icon } from './Icon';
@@ -27,6 +27,7 @@ export function PreviewModal({
   onModeChange,
 }: PreviewModalProps) {
   const modeLabel = mode === 'live' ? '라이브' : '스크린샷';
+  const embedded = hasHtmlDoc(app);
 
   return (
     <Modal onClose={onClose} className="preview-panel" labelledBy="preview-title">
@@ -42,8 +43,8 @@ export function PreviewModal({
                 {app.engine}
               </span>
             )}
-            <span className="preview-domain" title={app.url}>
-              {displayUrl(app.url)}
+            <span className="preview-domain" title={app.url ?? '업로드한 HTML 문서'}>
+              {app.url ? displayUrl(app.url) : '내장 HTML 문서'}
             </span>
             {admin && <span className="badge is-admin">관리자 확인</span>}
           </div>
@@ -65,19 +66,21 @@ export function PreviewModal({
       <div className={`preview-foot${admin ? '' : ' is-plain'}`}>
         {admin && (
           <p className="preview-admin-note">
-            <span className={`preview-mode-badge ${mode}`} data-preview-mode-label={mode}>
-              {mode === 'live' ? <Icon name="monitor" size={11} /> : <Icon name="image" size={11} />}
-              {modeLabel}
+            <span className={`preview-mode-badge ${embedded ? 'live' : mode}`} data-preview-mode-label={embedded ? 'html' : mode}>
+              {embedded ? <Icon name="monitor" size={11} /> : mode === 'live' ? <Icon name="monitor" size={11} /> : <Icon name="image" size={11} />}
+              {embedded ? 'HTML' : modeLabel}
             </span>
             <span className="preview-note">
-              {mode === 'live'
-                ? '4초 안에 열리지 않으면 자동으로 스크린샷으로 바뀝니다.'
-                : '스크린샷으로 표시 중입니다. 라이브로 바꿔 확인해 볼 수 있습니다.'}
+              {embedded
+                ? '업로드한 HTML 문서를 그대로 그립니다 — 외부 사이트가 아니라 바로 뜨고, 공개 연결링크는 /view/{id} 입니다.'
+                : mode === 'live'
+                  ? '4초 안에 열리지 않으면 자동으로 스크린샷으로 바뀝니다.'
+                  : '스크린샷으로 표시 중입니다. 라이브로 바꿔 확인해 볼 수 있습니다.'}
             </span>
           </p>
         )}
         <div className="preview-actions">
-          {admin && onModeChange && (
+          {admin && onModeChange && !embedded && (
             <div className="mode-switch lg" role="group" aria-label="미리보기 모드">
               <button
                 type="button"
@@ -93,8 +96,8 @@ export function PreviewModal({
               </button>
             </div>
           )}
-          <a className="btn btn-primary" href={app.url} target="_blank" rel="noopener noreferrer">
-            사이트 열기
+          <a className="btn btn-primary" href={appHref(app)} target="_blank" rel="noopener noreferrer">
+            {appLinkLabel(app)}
             <Icon name="external" size={14} />
           </a>
         </div>

@@ -1,8 +1,9 @@
-import { CATEGORY_HINT, CATEGORY_LABEL, type Category, type CategoryFilter } from '../types';
+import { CATEGORY_HINT, CATEGORY_LABEL, CATEGORY_ORDER, type CategoryFilter } from '../types';
 import { Icon } from './Icon';
 
 interface HeroProps {
   business: number;
+  html: number;
   life: number;
   total: number;
   picked: CategoryFilter;
@@ -12,10 +13,10 @@ interface HeroProps {
   storageValue: string;
 }
 
-const CATEGORIES: Category[] = ['business', 'life'];
+const CATEGORIES = CATEGORY_ORDER;
 
-export function Hero({ business, life, total, picked, onPick, storageLabel, storageValue }: HeroProps) {
-  const counts: Record<Category, number> = { business, life };
+export function Hero({ business, html, life, total, picked, onPick, storageLabel, storageValue }: HeroProps) {
+  const counts: Record<(typeof CATEGORIES)[number], number> = { business, html, life };
 
   return (
     <section className="hero" id="top">
@@ -60,6 +61,7 @@ export function Hero({ business, life, total, picked, onPick, storageLabel, stor
 
           <div className="dist-bar" aria-hidden="true">
             {business > 0 && <span className="seg business" style={{ flexGrow: business }} />}
+            {html > 0 && <span className="seg html" style={{ flexGrow: html }} />}
             {life > 0 && <span className="seg life" style={{ flexGrow: life }} />}
             {total === 0 && <span className="seg empty" />}
           </div>

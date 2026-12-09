@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CATEGORY_LABEL, previewModeOf, type CategoryFilter, type PreviewMode, type WebApp } from '../types';
+import { CATEGORY_LABEL, hasHtmlDoc, previewModeOf, type CategoryFilter, type PreviewMode, type WebApp } from '../types';
 import { fetchActiveApps, type SeedReason } from '../lib/appsApi';
 import { displayUrl } from '../lib/preview';
 import { Header } from '../components/Header';
@@ -32,7 +32,7 @@ const SEED_MESSAGE: Record<SeedReason, { title: string; body: string }> = {
 function matchesQuery(app: WebApp, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
-  return [app.title, app.description, app.url, app.engine ?? '', displayUrl(app.url)]
+  return [app.title, app.description, app.url ?? '', app.engine ?? '', app.url ? displayUrl(app.url) : '']
     .join(' ')
     .toLowerCase()
     .includes(needle);
@@ -88,7 +88,8 @@ export function GalleryPage() {
 
   const counts = useMemo(() => {
     const business = apps.filter((app) => app.category === 'business').length;
-    return { all: apps.length, business, life: apps.length - business };
+    const html = apps.filter((app) => app.category === 'html').length;
+    return { all: apps.length, business, html, life: apps.length - business - html };
   }, [apps]);
 
   const visibleApps = useMemo(
@@ -106,7 +107,7 @@ export function GalleryPage() {
    * '라이브'면 라이브를 먼저 띄우고 4초 안에 안 열리면 그 카드만 스크린샷으로 바꾼다.
    */
   const modeFor = (app: WebApp): PreviewMode =>
-    previewModeOf(app) === 'screenshot' ? 'screenshot' : modes[app.id] ?? 'live';
+    hasHtmlDoc(app) ? 'live' : previewModeOf(app) === 'screenshot' ? 'screenshot' : modes[app.id] ?? 'live';
 
   /** 라이브가 4초 안에 열리지 않거나 비어 있으면 조용히 스크린샷으로 바꾼다. */
   const handleFallback = (appId: string, reason: LiveFallbackReason) => {
@@ -170,6 +171,7 @@ export function GalleryPage() {
 
         <Hero
           business={counts.business}
+          html={counts.html}
           life={counts.life}
           total={counts.all}
           picked={category}

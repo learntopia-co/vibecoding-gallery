@@ -75,7 +75,7 @@ export function parseImport(text: string): ImportResult {
   let skipped = 0;
   for (const item of list) {
     const app = toWebApp(item);
-    if (!app || seen.has(urlKey(app.url))) {
+    if (!app || !app.url || seen.has(urlKey(app.url))) {
       skipped += 1;
       continue;
     }

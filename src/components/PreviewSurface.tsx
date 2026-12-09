@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { PreviewMode, WebApp } from '../types';
+import { hasHtmlDoc, type PreviewMode, type WebApp } from '../types';
 import { displayUrl, screenshotUrl } from '../lib/preview';
 import { Icon } from './Icon';
 
@@ -50,7 +50,7 @@ function Fallback({ app, reason }: { app: WebApp; reason: 'failed' | 'blank' }) 
   return (
     <div className="preview-fallback">
       <span className="pf-mono">{app.title.trim().charAt(0) || 'W'}</span>
-      <span className="pf-domain">{displayUrl(app.url)}</span>
+      <span className="pf-domain">{app.url ? displayUrl(app.url) : 'HTML 파일'}</span>
       <span className="pf-msg">
         {reason === 'blank' ? '이 앱은 미리보기가 비어 있어요' : '미리보기를 불러오지 못했어요'}
       </span>
@@ -63,6 +63,7 @@ function Fallback({ app, reason }: { app: WebApp; reason: 'failed' | 'blank' }) 
 
 function ScreenshotPreview({ app }: { app: WebApp }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed' | 'blank'>('loading');
+  const shotUrl = app.url ? screenshotUrl(app.url) : '';
 
   useEffect(() => {
     setStatus('loading');
@@ -85,10 +86,10 @@ function ScreenshotPreview({ app }: { app: WebApp }) {
   return (
     <>
       <img
-        key={app.url}
+        key={shotUrl}
         ref={attachRef}
         className={`shot${status === 'ready' ? ' is-loaded' : ''}`}
-        src={screenshotUrl(app.url)}
+        src={shotUrl}
         alt={`${app.title} 미리보기 이미지`}
         loading="lazy"
         decoding="async"
@@ -114,8 +115,7 @@ function LivePreview({
   interactive: boolean;
   showStatus: boolean;
   onFallback?: (reason: LiveFallbackReason) => void;
-}) {
-  const wrapRef = useRef<HTMLDivElement>(null);
+}) {  const wrapRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const onFallbackRef = useRef(onFallback);
   const reportedRef = useRef(false);
@@ -147,7 +147,6 @@ function LivePreview({
     setSlow(false);
     reportedRef.current = false;
   }, [app.url]);
-
   // 화면에 가까워진 뒤에야 시간을 재기 시작한다 (lazy iframe이 늦게 뜨는 것을 실패로 보지 않도록).
   useEffect(() => {
     const element = wrapRef.current;
@@ -202,9 +201,9 @@ function LivePreview({
     <div className="live-wrap" ref={wrapRef}>
       {!loaded && <span className="shimmer" aria-hidden="true" />}
       <iframe
-        key={app.url}
+        key={app.url ?? app.id}
         ref={frameRef}
-        src={app.url}
+        src={app.url ?? 'about:blank'}
         title={`${app.title} 미리보기`}
         loading="lazy"
         referrerPolicy="no-referrer"
@@ -232,16 +231,59 @@ interface PreviewSurfaceProps {
   onFallback?: (reason: LiveFallbackReason) => void;
 }
 
+/**
+ * 업로드한 HTML 문서를 그 자리에서 그리는 4:3 미리보기.
+ * 외부 사이트가 아니라 srcDoc 이므로 X-Frame-Options 에 막히지 않고 바로 뜬다.
+ * sandbox 에서 allow-same-origin 은 주지 않는다 — 문서가 이 사이트의 저장소·쿠키에 손대지 못하게 한다.
+ */
+function HtmlPreview({ app, interactive }: { app: WebApp; interactive: boolean }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0.4);
+
+  useLayoutEffect(() => {
+    const element = wrapRef.current;
+    if (!element) return undefined;
+    const update = () => {
+      const width = element.clientWidth;
+      if (width > 0) setScale(width / 1280);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div className="live-wrap html-wrap" ref={wrapRef}>
+      <iframe
+        key={app.id}
+        className="html-frame"
+        title={`${app.title} HTML 미리보기`}
+        srcDoc={app.htmlContent ?? ''}
+        loading="lazy"
+        tabIndex={interactive ? 0 : -1}
+        sandbox="allow-scripts allow-forms allow-popups allow-modals"
+        style={{ width: 1280, height: 960, transform: `scale(${scale})` }}
+      />
+      {!interactive && <span className="live-shield" aria-hidden="true" />}
+      <span className="html-chip">HTML</span>
+    </div>
+  );
+}
+
 /** 카드와 확대 모달이 함께 쓰는 4:3 미리보기 화면. */
 export function PreviewSurface({ app, mode, interactive = false, showStatus = false, onFallback }: PreviewSurfaceProps) {
+  const embedded = hasHtmlDoc(app);
   return (
     <div
-      className={`preview-frame aspect-[4/3] ${mode === 'live' ? 'is-live' : ''}`}
-      data-preview-mode={mode}
+      className={`preview-frame aspect-[4/3] ${mode === 'live' || embedded ? 'is-live' : ''}`}
+      data-preview-mode={embedded ? 'html' : mode}
       data-preview-ratio="4:3"
       data-category={app.category}
     >
-      {mode === 'screenshot' ? (
+      {embedded ? (
+        <HtmlPreview app={app} interactive={interactive} />
+      ) : mode === 'screenshot' ? (
         <ScreenshotPreview app={app} />
       ) : (
         <LivePreview app={app} interactive={interactive} showStatus={showStatus} onFallback={onFallback} />

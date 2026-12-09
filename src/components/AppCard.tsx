@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react';
-import { CATEGORY_LABEL, statusOf, type PreviewMode, type WebApp } from '../types';
+import { CATEGORY_LABEL, appHref, appLinkLabel, statusOf, type PreviewMode, type WebApp } from '../types';
 import { displayUrl } from '../lib/preview';
 import { Icon } from './Icon';
 import { PreviewSurface, type LiveFallbackReason } from './PreviewSurface';
@@ -67,15 +67,15 @@ export function AppCard({ app, index, mode, onPreview, onFallback }: AppCardProp
         <p className={`card-desc${app.description ? '' : ' is-empty'}`}>
           {app.description || '설명이 아직 없어요.'}
         </p>
-        <span className="card-url" title={app.url}>
-          <Icon name="link" size={11} />
-          <span>{displayUrl(app.url)}</span>
+        <span className="card-url" title={app.url ?? '업로드한 HTML 문서'}>
+          <Icon name={app.url ? 'link' : 'monitor'} size={11} />
+          <span>{app.url ? displayUrl(app.url) : '내장 HTML 문서'}</span>
         </span>
       </div>
 
       <div className="card-foot">
-        <a className="open-link" href={app.url} target="_blank" rel="noopener noreferrer">
-          <span>사이트 열기</span>
+        <a className="open-link" href={appHref(app)} target="_blank" rel="noopener noreferrer">
+          <span>{appLinkLabel(app)}</span>
           <Icon name="external" size={13} />
         </a>
       </div>

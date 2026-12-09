@@ -1,11 +1,11 @@
 import type { RefObject } from 'react';
-import { CATEGORY_LABEL, type CategoryFilter } from '../types';
+import { CATEGORY_LABEL, CATEGORY_ORDER, type CategoryFilter } from '../types';
 import { Icon } from './Icon';
 
 interface ToolbarProps {
   category: CategoryFilter;
   onCategoryChange: (category: CategoryFilter) => void;
-  counts: { all: number; business: number; life: number };
+  counts: { all: number; business: number; html: number; life: number };
   query: string;
   onQueryChange: (query: string) => void;
   searchRef: RefObject<HTMLInputElement>;
@@ -13,8 +13,7 @@ interface ToolbarProps {
 
 const TABS: { id: CategoryFilter; label: string }[] = [
   { id: 'all', label: '전체' },
-  { id: 'business', label: CATEGORY_LABEL.business },
-  { id: 'life', label: CATEGORY_LABEL.life },
+  ...CATEGORY_ORDER.map((category) => ({ id: category, label: CATEGORY_LABEL[category] })),
 ];
 
 export function Toolbar({ category, onCategoryChange, counts, query, onQueryChange, searchRef }: ToolbarProps) {

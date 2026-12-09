@@ -38,13 +38,18 @@ revoke all on function public.is_admin() from public;
 grant execute on function public.is_admin() to anon, authenticated;
 
 -- ── 앱 테이블 ─────────────────────────────────────────────────────────
+-- url 은 비어 있을 수 있습니다 — 업로드한 단일 HTML 문서(html_content)만으로도 등록됩니다.
+--   · 카테고리: business(비즈니스) · html(HTML) · life(라이프), 이 순서로 보여 줍니다.
+--   · url 이 없으면 공개 화면의 연결링크가 /view/{id} (HTML 전용 뷰어)를 가리킵니다.
 create table if not exists public.apps (
   id          uuid primary key default gen_random_uuid(),
   title       text not null,
-  url         text not null unique,
-  category    text not null check (category in ('business', 'life')),
+  url         text unique,
+  category    text not null check (category in ('business', 'html', 'life')),
   description text not null default '',
   engine      text,
+  -- 업로드한 단일 HTML 문서 원문 (없으면 null)
+  html_content text,
   status      text not null default 'active' check (status in ('active', 'archived')),
   -- 공개 화면 미리보기 방식: live = 라이브 먼저(실패 시 스크린샷), screenshot = 항상 스크린샷
   preview_mode text not null default 'live' check (preview_mode in ('live', 'screenshot')),
@@ -57,6 +62,16 @@ create table if not exists public.apps (
 alter table public.apps
   add column if not exists preview_mode text not null default 'live'
   check (preview_mode in ('live', 'screenshot'));
+alter table public.apps
+  add column if not exists html_content text;
+-- HTML 파일만 등록할 수 있도록 url 의 NOT NULL 을 푼다 (unique 는 유지 — null 은 여러 행 허용).
+alter table public.apps
+  alter column url drop not null;
+-- 카테고리 제한에 html 을 더한다.
+alter table public.apps
+  drop constraint if exists apps_category_check;
+alter table public.apps
+  add constraint apps_category_check check (category in ('business', 'html', 'life'));
 
 create index if not exists apps_active_order_idx on public.apps (status, sort_order, created_at);
 
