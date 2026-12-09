@@ -390,11 +390,13 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
             <p className="field-error">{errors.html}</p>
           ) : (
             <p className="field-hint">
-              {hasDocument
-                ? htmlContent && htmlContent.length > HTML_INLINE_MAX
-                  ? '1MB를 넘는 HTML은 Storage에 올라가고, 미리보기·공유 링크는 그 문서를 그대로 엽니다.'
-                  : '등록한 HTML은 미리보기에 그대로 쓰이고, 주소가 없으면 연결링크가 /view/… 로 열립니다.'
-                : '주소와 HTML 파일 중 하나만 있어도 등록됩니다. 50MB 이하 HTML까지 올릴 수 있어요.'}
+              {!hasDocument
+                ? '주소와 HTML 파일 중 하나만 있어도 등록됩니다. 50MB 이하 HTML까지 올릴 수 있어요.'
+                : !htmlContent
+                  ? 'Storage에 올린 대용량 HTML을 미리보기·공유 링크에 그대로 씁니다. 새 파일을 올리지 않으면 이 문서가 유지됩니다.'
+                  : htmlContent.length > HTML_INLINE_MAX
+                    ? '1MB를 넘는 HTML은 Storage에 올라가고, 미리보기·공유 링크는 그 문서를 그대로 엽니다.'
+                    : '등록한 HTML은 미리보기에 그대로 쓰이고, 주소가 없으면 연결링크가 /view/… 로 열립니다.'}
             </p>
           )}
         </div>
