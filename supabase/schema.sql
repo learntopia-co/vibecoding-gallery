@@ -38,7 +38,7 @@ revoke all on function public.is_admin() from public;
 grant execute on function public.is_admin() to anon, authenticated;
 
 -- ── 앱 테이블 ─────────────────────────────────────────────────────────
--- url 은 비어 있을 수 있습니다 — 업로드한 단일 HTML 문서(html_content)만으로도 등록됩니다.
+-- url 은 비어 있을 수 있습니다 — 업로드한 단일 HTML 문서(html_content 또는 html_storage_url)만으로도 등록됩니다.
 --   · 카테고리: business(비즈니스) · html(HTML) · life(라이프), 이 순서로 보여 줍니다.
 --   · url 이 없으면 공개 화면의 연결링크가 /view/{id} (HTML 전용 뷰어)를 가리킵니다.
 create table if not exists public.apps (
@@ -48,8 +48,10 @@ create table if not exists public.apps (
   category    text not null check (category in ('business', 'html', 'life')),
   description text not null default '',
   engine      text,
-  -- 업로드한 단일 HTML 문서 원문 (없으면 null)
+  -- 업로드한 단일 HTML 문서 원문 (1MB 이하만 여기에, 없으면 null)
   html_content text,
+  -- 1MB를 넘는 대용량 HTML의 Storage 공개 주소 (없으면 null)
+  html_storage_url text,
   status      text not null default 'active' check (status in ('active', 'archived')),
   -- 공개 화면 미리보기 방식: live = 라이브 먼저(실패 시 스크린샷), screenshot = 항상 스크린샷
   preview_mode text not null default 'live' check (preview_mode in ('live', 'screenshot')),
@@ -64,6 +66,9 @@ alter table public.apps
   check (preview_mode in ('live', 'screenshot'));
 alter table public.apps
   add column if not exists html_content text;
+-- 1MB를 넘는 HTML은 html-docs 버킷에 올리고 그 공개 주소만 남긴다.
+alter table public.apps
+  add column if not exists html_storage_url text;
 -- HTML 파일만 등록할 수 있도록 url 의 NOT NULL 을 푼다 (unique 는 유지 — null 은 여러 행 허용).
 alter table public.apps
   alter column url drop not null;
@@ -130,3 +135,46 @@ create policy "apps: 관리자 삭제"
   for delete
   to authenticated
   using (public.is_admin());
+
+-- ── Storage: 대용량 HTML 문서 ─────────────────────────────────────────
+-- 단일 HTML 파일을 50MB까지 담는 공개 버킷입니다(웹앱 갤러리 · HTML 카테고리).
+-- 1MB를 넘는 문서는 이 버킷에 올리고, public.apps.html_storage_url 에 공개 주소만 남깁니다.
+-- 읽기는 누구나(공개 버킷), 쓰기·수정·삭제는 관리자만 할 수 있습니다.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'html-docs', 'html-docs', true, 52428800,
+  array['text/html', 'application/xhtml+xml', 'text/plain']
+)
+on conflict (id) do update
+  set public = true,
+      file_size_limit = 52428800,
+      allowed_mime_types = array['text/html', 'application/xhtml+xml', 'text/plain'];
+
+drop policy if exists "html-docs: 공개 읽기" on storage.objects;
+create policy "html-docs: 공개 읽기"
+  on storage.objects
+  for select
+  to anon, authenticated
+  using (bucket_id = 'html-docs');
+
+drop policy if exists "html-docs: 관리자 추가" on storage.objects;
+create policy "html-docs: 관리자 추가"
+  on storage.objects
+  for insert
+  to authenticated
+  with check (bucket_id = 'html-docs' and public.is_admin());
+
+drop policy if exists "html-docs: 관리자 수정" on storage.objects;
+create policy "html-docs: 관리자 수정"
+  on storage.objects
+  for update
+  to authenticated
+  using (bucket_id = 'html-docs' and public.is_admin())
+  with check (bucket_id = 'html-docs' and public.is_admin());
+
+drop policy if exists "html-docs: 관리자 삭제" on storage.objects;
+create policy "html-docs: 관리자 삭제"
+  on storage.objects
+  for delete
+  to authenticated
+  using (bucket_id = 'html-docs' and public.is_admin());

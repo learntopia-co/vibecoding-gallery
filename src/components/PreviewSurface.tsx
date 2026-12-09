@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { hasHtmlDoc, type PreviewMode, type WebApp } from '../types';
 import { displayUrl, screenshotUrl } from '../lib/preview';
+import { useHtmlDoc } from '../lib/htmlDoc';
 import { Icon } from './Icon';
 
 /** 라이브 iframe이 이 시간 안에 load되지 않으면 스크린샷으로 자동 전환한다. */
@@ -234,11 +235,13 @@ interface PreviewSurfaceProps {
 /**
  * 업로드한 HTML 문서를 그 자리에서 그리는 4:3 미리보기.
  * 외부 사이트가 아니라 srcDoc 이므로 X-Frame-Options 에 막히지 않고 바로 뜬다.
+ * 1MB를 넘는 문서는 DB에 원문이 없고 Storage 주소만 있으므로, 받아 온 뒤 같은 srcDoc 으로 그린다.
  * sandbox 에서 allow-same-origin 은 주지 않는다 — 문서가 이 사이트의 저장소·쿠키에 손대지 못하게 한다.
  */
 function HtmlPreview({ app, interactive }: { app: WebApp; interactive: boolean }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.4);
+  const doc = useHtmlDoc(app);
 
   useLayoutEffect(() => {
     const element = wrapRef.current;
@@ -254,17 +257,36 @@ function HtmlPreview({ app, interactive }: { app: WebApp; interactive: boolean }
   }, []);
 
   return (
-    <div className="live-wrap html-wrap" ref={wrapRef}>
-      <iframe
-        key={app.id}
-        className="html-frame"
-        title={`${app.title} HTML 미리보기`}
-        srcDoc={app.htmlContent ?? ''}
-        loading="lazy"
-        tabIndex={interactive ? 0 : -1}
-        sandbox="allow-scripts allow-forms allow-popups allow-modals"
-        style={{ width: 1280, height: 960, transform: `scale(${scale})` }}
-      />
+    <div className="live-wrap html-wrap" ref={wrapRef} data-html-doc={doc.status}>
+      {doc.status === 'ready' ? (
+        <iframe
+          key={app.id}
+          className="html-frame"
+          title={`${app.title} HTML 미리보기`}
+          srcDoc={doc.html}
+          loading="lazy"
+          tabIndex={interactive ? 0 : -1}
+          sandbox="allow-scripts allow-forms allow-popups allow-modals"
+          style={{ width: 1280, height: 960, transform: `scale(${scale})` }}
+        />
+      ) : (
+        <div className="html-doc-status" role="status">
+          {doc.status === 'loading' ? (
+            <>
+              <span className="shimmer" aria-hidden="true" />
+              <span className="html-doc-chip">
+                <span className="admin-spinner" aria-hidden="true" />
+                대용량 HTML 불러오는 중…
+              </span>
+            </>
+          ) : (
+            <span className="html-doc-chip is-error">
+              <Icon name="alert" size={12} />
+              {doc.message}
+            </span>
+          )}
+        </div>
+      )}
       {!interactive && <span className="live-shield" aria-hidden="true" />}
       <span className="html-chip">HTML</span>
     </div>

@@ -18,6 +18,11 @@ export interface WebApp {
   engine?: string;
   /** 업로드한 단일 HTML 문서 원문. 있으면 미리보기를 이 문서로 그리고 `/view/{id}` 에서 연다. */
   htmlContent?: string | null;
+  /**
+   * 1MB를 넘는 대용량 HTML은 Supabase Storage(`html-docs` 버킷)에 올리고
+   * 그 공개 주소만 여기에 둔다. 있으면 미리보기·뷰어가 이 주소에서 문서를 받아 그린다.
+   */
+  htmlStorageUrl?: string | null;
   /** DB에서 읽은 값. 시드(폴백) 항목처럼 값이 없으면 'active'로 본다. */
   status?: AppStatus;
   /**
@@ -77,7 +82,12 @@ export function statusOf(app: WebApp): AppStatus {
 
 /** 업로드한 HTML 문서가 있으면 미리보기를 그 문서로 그린다. */
 export function hasHtmlDoc(app: WebApp): boolean {
-  return Boolean(app.htmlContent && app.htmlContent.trim());
+  return Boolean((app.htmlContent && app.htmlContent.trim()) || (app.htmlStorageUrl && app.htmlStorageUrl.trim()));
+}
+
+/** Storage에만 있는 대용량 문서인지 — 화면에는 원문 대신 주소로 표시한다. */
+export function isStorageHtmlDoc(app: WebApp): boolean {
+  return !app.htmlContent?.trim() && Boolean(app.htmlStorageUrl && app.htmlStorageUrl.trim());
 }
 
 /** 카드·모달의 연결링크 주소 — 외부 주소가 없으면 전용 뷰어(`/view/{id}`)로 연다. */

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchAppById } from '../lib/appsApi';
+import { fetchHtmlFromStorage } from '../lib/htmlDoc';
 import { hasHtmlDoc } from '../types';
 import { Icon } from '../components/Icon';
 
@@ -28,7 +29,11 @@ export function HtmlViewPage({ id }: { id: string }) {
           setState({ status: 'missing' });
           return;
         }
-        setState({ status: 'ready', html: app.htmlContent as string, title: app.title });
+        // 1MB를 넘는 문서는 DB에 원문이 없고 Storage 주소만 있다 — 그 주소에서 받아 온다.
+        const inline = app.htmlContent && app.htmlContent.trim() ? app.htmlContent : null;
+        const html = inline ?? (await fetchHtmlFromStorage((app.htmlStorageUrl as string).trim()));
+        if (!alive) return;
+        setState({ status: 'ready', html, title: app.title });
       } catch (error) {
         if (!alive) return;
         setState({

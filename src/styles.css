@@ -3907,6 +3907,51 @@ textarea.input {
   background: #fff;
 }
 
+/* Storage에서 대용량 HTML을 받는 동안 · 실패했을 때의 안내 */
+.html-doc-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  text-align: center;
+}
+
+.html-doc-chip {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--line, #e4decf);
+  color: var(--ink-soft, #6b6656);
+  font-size: 11px;
+  line-height: 1.4;
+  box-shadow: 0 6px 16px -10px rgba(0, 0, 0, 0.35);
+}
+
+.html-doc-chip.is-error {
+  color: #b4372a;
+  border-color: #f0cdc5;
+}
+
+.html-preview-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  margin: 0;
+  padding: 14px;
+  color: var(--ink-soft, #6b6656);
+  font-size: 12px;
+  text-align: center;
+}
+
 .html-frame {
   border: 0;
 }

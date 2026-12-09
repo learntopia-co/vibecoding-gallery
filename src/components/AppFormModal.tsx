@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   CATEGORY_HINT,
   CATEGORY_LABEL,
@@ -10,7 +10,8 @@ import {
 } from '../types';
 import { normalizeUrl } from '../lib/storage';
 import { suggestTitle } from '../lib/preview';
-import { HTML_MAX } from '../lib/appsApi';
+import { HTML_INLINE_MAX, HTML_MAX } from '../lib/appsApi';
+import { fetchHtmlFromStorage } from '../lib/htmlDoc';
 import { Modal } from './Modal';
 import { Icon } from './Icon';
 
@@ -26,6 +27,7 @@ interface AppFormModalProps {
     description: string;
     engine?: string;
     htmlContent?: string | null;
+    htmlStorageUrl?: string | null;
     previewMode: PreviewMode;
   }) => Promise<void>;
 }
@@ -69,10 +71,20 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
   const [description, setDescription] = useState(initial?.description ?? '');
   const [engine, setEngine] = useState(initial?.engine ?? '');
   const [previewMode, setPreviewMode] = useState<PreviewMode>(initial ? previewModeOf(initial) : 'live');
-  /** 업로드한 HTML 문서 — null 이면 HTML 없음(수정 시 HTML 제거). */
+  /** 새로 올린(또는 DB에 원문이 있던) HTML 문서 — null 이면 인라인 원문 없음. */
   const [htmlContent, setHtmlContent] = useState<string | null>(initial?.htmlContent ?? null);
-  const [htmlName, setHtmlName] = useState(initial?.htmlContent ? '등록된 HTML 문서' : '');
+  /** 기존에 Storage에만 있던 대용량 문서 주소 — 새 파일을 올리지 않으면 그대로 유지한다. */
+  const [keptStorageUrl, setKeptStorageUrl] = useState<string | null>(initial?.htmlStorageUrl ?? null);
+  const [htmlName, setHtmlName] = useState(
+    initial?.htmlContent ? '등록된 HTML 문서' : initial?.htmlStorageUrl ? '등록된 대용량 HTML 문서' : '',
+  );
   const [showHtmlPreview, setShowHtmlPreview] = useState(false);
+  /** Storage에만 있는 문서를 미리보기로 열 때 받아 둔다. */
+  const [storageDoc, setStorageDoc] = useState<
+    { status: 'idle' | 'loading' } | { status: 'ready'; html: string } | { status: 'error'; message: string }
+  >({ status: 'idle' });
+  /** 이 앱이 어떤 형태로든 HTML 문서를 갖는지 — 원문(DB) 또는 Storage 주소. */
+  const hasDocument = Boolean(htmlContent || keptStorageUrl);
   const [errors, setErrors] = useState<FormErrors>({});
   const [suggestion, setSuggestion] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -80,6 +92,29 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
   const titleRef = useRef<HTMLInputElement>(null);
   const urlRef = useRef<HTMLInputElement>(null);
   const htmlInputRef = useRef<HTMLInputElement>(null);
+
+  // 대용량 문서는 원문이 DB에 없으므로, 미리보기를 열 때 Storage에서 받아 온다.
+  useEffect(() => {
+    if (!showHtmlPreview || htmlContent || !keptStorageUrl) return undefined;
+    let alive = true;
+    setStorageDoc({ status: 'loading' });
+    void fetchHtmlFromStorage(keptStorageUrl).then(
+      (html) => {
+        if (alive) setStorageDoc({ status: 'ready', html });
+      },
+      (error: unknown) => {
+        if (!alive) return;
+        setStorageDoc({
+          status: 'error',
+          message:
+            error instanceof Error && error.message ? error.message : 'HTML 문서를 받지 못했습니다.',
+        });
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [showHtmlPreview, htmlContent, keptStorageUrl]);
 
   const handleUrlBlur = () => {
     const currentTitle = titleRef.current?.value ?? title;
@@ -108,7 +143,7 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
       return;
     }
     if (file.size > HTML_MAX) {
-      setErrors((previous) => ({ ...previous, html: 'HTML 파일이 너무 큽니다. 3MB 이하 파일을 올려 주세요.' }));
+      setErrors((previous) => ({ ...previous, html: 'HTML 파일이 너무 큽니다. 50MB 이하 파일을 올려 주세요.' }));
       return;
     }
 
@@ -118,8 +153,11 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
         setErrors((previous) => ({ ...previous, html: '내용이 비어 있는 HTML 파일이에요.' }));
         return;
       }
-      const firstHtml = !htmlContent;
+      const firstHtml = !hasDocument;
       setHtmlContent(text);
+      // 새 파일이 기존 Storage 문서를 대신한다.
+      setKeptStorageUrl(null);
+      setStorageDoc({ status: 'idle' });
       setHtmlName(file.name);
       setShowHtmlPreview(false);
       setErrors((previous) => ({ ...previous, html: undefined, url: undefined }));
@@ -136,6 +174,8 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
 
   const removeHtml = () => {
     setHtmlContent(null);
+    setKeptStorageUrl(null);
+    setStorageDoc({ status: 'idle' });
     setHtmlName('');
     setShowHtmlPreview(false);
     setErrors((previous) => ({ ...previous, html: undefined }));
@@ -148,7 +188,7 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
     const normalized = rawUrl ? normalizeUrl(rawUrl) : null;
     const nextErrors: FormErrors = {};
 
-    if (!rawUrl && !htmlContent) {
+    if (!rawUrl && !hasDocument) {
       nextErrors.url = '웹앱 주소를 넣거나 HTML 파일을 올려 주세요. 둘 중 하나는 있어야 해요.';
     } else if (rawUrl && !normalized) {
       nextErrors.url = 'http(s) 주소 형식이 아니에요. 예: https://my-app.vercel.app';
@@ -177,6 +217,8 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
         description: description.trim().slice(0, DESC_LIMIT),
         ...(engine.trim() ? { engine: engine.trim().slice(0, ENGINE_LIMIT) } : {}),
         htmlContent,
+        // 새 파일을 올렸으면 그 파일이 기준이고, 아니면 기존 Storage 문서를 유지한다.
+        htmlStorageUrl: htmlContent ? null : keptStorageUrl,
         previewMode,
       });
     } catch (error) {
@@ -246,8 +288,8 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
           <span className="label-like" id="html-file-label">
             HTML 파일 <span className="opt">선택</span>
           </span>
-          <div className={`html-file-box${htmlContent ? ' has-file' : ''}`}>
-            {htmlContent ? (
+          <div className={`html-file-box${hasDocument ? ' has-file' : ''}`}>
+            {hasDocument ? (
               <div className="html-file">
                 <span className="html-file-ico" aria-hidden="true">
                   <Icon name="monitor" size={14} />
@@ -255,7 +297,9 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
                 <span className="html-file-text">
                   <strong>{htmlName || '등록된 HTML 문서'}</strong>
                   <span className="mono">
-                    {formatBytes(htmlContent.length)} · {countLines(htmlContent)}줄
+                    {htmlContent
+                      ? `${formatBytes(htmlContent.length)} · ${countLines(htmlContent)}줄`
+                      : 'Storage 저장 · 대용량 HTML'}
                   </span>
                 </span>
                 <span className="html-file-btns">
@@ -299,17 +343,35 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
                 <Icon name="upload" size={15} />
                 <span>
                   <strong>HTML 파일 선택</strong>
-                  <span className="html-pick-sub">.html · .htm — 고르면 4:3 미리보기와 공유 링크가 만들어집니다</span>
+                  <span className="html-pick-sub">
+                    .html · .htm — 50MB 이하, 고르면 4:3 미리보기와 공유 링크가 만들어집니다
+                  </span>
                 </span>
               </button>
             )}
-            {showHtmlPreview && htmlContent && (
+            {showHtmlPreview && hasDocument && (
               <div className="html-preview" data-html-preview="on">
-                <iframe
-                  title="HTML 미리보기"
-                  srcDoc={htmlContent}
-                  sandbox="allow-scripts allow-forms allow-popups allow-modals"
-                />
+                {htmlContent ? (
+                  <iframe
+                    title="HTML 미리보기"
+                    srcDoc={htmlContent}
+                    sandbox="allow-scripts allow-forms allow-popups allow-modals"
+                  />
+                ) : storageDoc.status === 'ready' ? (
+                  <iframe
+                    title="HTML 미리보기"
+                    srcDoc={storageDoc.html}
+                    sandbox="allow-scripts allow-forms allow-popups allow-modals"
+                  />
+                ) : storageDoc.status === 'error' ? (
+                  <p className="html-preview-note" role="status">
+                    <Icon name="alert" size={13} /> {storageDoc.message}
+                  </p>
+                ) : (
+                  <p className="html-preview-note" role="status">
+                    <span className="admin-spinner" aria-hidden="true" /> 대용량 HTML 문서를 불러오는 중…
+                  </p>
+                )}
               </div>
             )}
             <input
@@ -328,9 +390,11 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
             <p className="field-error">{errors.html}</p>
           ) : (
             <p className="field-hint">
-              {htmlContent
-                ? '등록한 HTML은 미리보기에 그대로 쓰이고, 주소가 없으면 연결링크가 /view/… 로 열립니다.'
-                : '주소와 HTML 파일 중 하나만 있어도 등록됩니다.'}
+              {hasDocument
+                ? htmlContent && htmlContent.length > HTML_INLINE_MAX
+                  ? '1MB를 넘는 HTML은 Storage에 올라가고, 미리보기·공유 링크는 그 문서를 그대로 엽니다.'
+                  : '등록한 HTML은 미리보기에 그대로 쓰이고, 주소가 없으면 연결링크가 /view/… 로 열립니다.'
+                : '주소와 HTML 파일 중 하나만 있어도 등록됩니다. 50MB 이하 HTML까지 올릴 수 있어요.'}
             </p>
           )}
         </div>
@@ -433,7 +497,7 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
           <p className="field-hint">카드에 작은 배지로 붙습니다. 비워 두면 표시되지 않아요.</p>
         </div>
 
-        {!htmlContent && (
+        {!hasDocument && (
           <div className="field">
             <span className="label-like" id="preview-mode-label">
               공개 화면 미리보기

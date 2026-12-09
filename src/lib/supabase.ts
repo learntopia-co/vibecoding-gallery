@@ -3,6 +3,10 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const rawUrl = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
 const rawKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
 
+/** Storage 업로드·공개 주소 조립에 쓰는 프로젝트 주소와 anon 키. */
+export const supabaseUrl = rawUrl;
+export const supabaseAnonKey = rawKey;
+
 /** URL·키가 모두 있어야 실제 백엔드에 붙는다. 없으면 시드 폴백으로만 동작한다. */
 export const isSupabaseConfigured = Boolean(
   rawUrl && rawKey && /^https?:\/\//i.test(rawUrl) && !rawUrl.includes('YOUR-PROJECT'),
