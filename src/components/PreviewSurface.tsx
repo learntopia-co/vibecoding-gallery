@@ -52,10 +52,10 @@ function Fallback({ app, reason }: { app: WebApp; reason: 'failed' | 'blank' }) 
       <span className="pf-mono">{app.title.trim().charAt(0) || 'W'}</span>
       <span className="pf-domain">{displayUrl(app.url)}</span>
       <span className="pf-msg">
-        {reason === 'blank' ? '이 앱은 자동 캡처가 비어 있어요' : '미리보기를 불러오지 못했어요'}
+        {reason === 'blank' ? '이 앱은 미리보기가 비어 있어요' : '미리보기를 불러오지 못했어요'}
       </span>
       <span className="pf-hint">
-        <Icon name="monitor" size={11} /> 라이브로 확인하거나 사이트를 열어 보세요
+        <Icon name="monitor" size={11} /> 사이트를 열어 확인해 보세요
       </span>
     </div>
   );
@@ -89,7 +89,7 @@ function ScreenshotPreview({ app }: { app: WebApp }) {
         ref={attachRef}
         className={`shot${status === 'ready' ? ' is-loaded' : ''}`}
         src={screenshotUrl(app.url)}
-        alt={`${app.title} 스크린샷`}
+        alt={`${app.title} 미리보기 이미지`}
         loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
@@ -107,10 +107,12 @@ function ScreenshotPreview({ app }: { app: WebApp }) {
 function LivePreview({
   app,
   interactive,
+  showStatus,
   onFallback,
 }: {
   app: WebApp;
   interactive: boolean;
+  showStatus: boolean;
   onFallback?: (reason: LiveFallbackReason) => void;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -203,7 +205,7 @@ function LivePreview({
         key={app.url}
         ref={frameRef}
         src={app.url}
-        title={`${app.title} 라이브 미리보기`}
+        title={`${app.title} 미리보기`}
         loading="lazy"
         referrerPolicy="no-referrer"
         tabIndex={interactive ? 0 : -1}
@@ -211,7 +213,7 @@ function LivePreview({
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
         style={{ width: 1280, height: 960, transform: `scale(${scale})` }}
       />
-      <span className="live-chip">LIVE</span>
+      {showStatus && <span className="live-chip">LIVE</span>}
       {slow && !loaded && <span className="live-slow">사이트 응답을 기다리는 중…</span>}
       {!interactive && <span className="live-shield" aria-hidden="true" />}
     </div>
@@ -222,13 +224,16 @@ interface PreviewSurfaceProps {
   app: WebApp;
   mode: PreviewMode;
   interactive?: boolean;
-  /** 자동 폴백으로 스크린샷을 보여 줄 때의 안내 문구 */
-  notice?: string;
+  /**
+   * 모드 표시(LIVE 배지·폴백 안내 칩)를 그릴지.
+   * 공개 갤러리는 false — 이용자에게는 4:3 미리보기만 보인다.
+   */
+  showStatus?: boolean;
   onFallback?: (reason: LiveFallbackReason) => void;
 }
 
 /** 카드와 확대 모달이 함께 쓰는 4:3 미리보기 화면. */
-export function PreviewSurface({ app, mode, interactive = false, notice, onFallback }: PreviewSurfaceProps) {
+export function PreviewSurface({ app, mode, interactive = false, showStatus = false, onFallback }: PreviewSurfaceProps) {
   return (
     <div
       className={`preview-frame aspect-[4/3] ${mode === 'live' ? 'is-live' : ''}`}
@@ -239,13 +244,7 @@ export function PreviewSurface({ app, mode, interactive = false, notice, onFallb
       {mode === 'screenshot' ? (
         <ScreenshotPreview app={app} />
       ) : (
-        <LivePreview app={app} interactive={interactive} onFallback={onFallback} />
-      )}
-      {notice && mode === 'screenshot' && (
-        <span className="preview-notice" role="status">
-          <Icon name="image" size={10} />
-          {notice}
-        </span>
+        <LivePreview app={app} interactive={interactive} showStatus={showStatus} onFallback={onFallback} />
       )}
     </div>
   );

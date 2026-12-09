@@ -13,8 +13,6 @@ import type { LiveFallbackReason } from '../components/PreviewSurface';
 
 type Source = 'loading' | 'db' | 'seed';
 
-const FALLBACK_NOTICE = '라이브 미리보기가 막혀 스크린샷으로 표시';
-
 const SEED_MESSAGE: Record<SeedReason, { title: string; body: string }> = {
   unconfigured: {
     title: '기본 목록으로 표시 중',
@@ -46,7 +44,6 @@ export function GalleryPage() {
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [query, setQuery] = useState('');
   const [modes, setModes] = useState<Record<string, PreviewMode>>({});
-  const [notices, setNotices] = useState<Record<string, string>>({});
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
@@ -103,25 +100,12 @@ export function GalleryPage() {
 
   const previewApp = previewId ? apps.find((app) => app.id === previewId) ?? null : null;
 
-  /** 기본 미리보기 모드는 라이브. 사용자가 직접 바꾼 값이 있으면 그 값을 따른다. */
+  /** 기본 미리보기 모드는 라이브. 자동 폴백으로 바뀐 값만 기억한다. */
   const modeFor = (appId: string): PreviewMode => modes[appId] ?? 'live';
 
-  const setMode = (appId: string, mode: PreviewMode) => {
-    setModes((previous) => ({ ...previous, [appId]: mode }));
-    if (mode === 'live') {
-      // 직접 라이브를 다시 눌렀다면 자동 폴백 안내를 지우고 새로 시도한다.
-      setNotices((previous) => {
-        if (!previous[appId]) return previous;
-        const next = { ...previous };
-        delete next[appId];
-        return next;
-      });
-    }
-  };
-
+  /** 라이브가 4초 안에 열리지 않거나 비어 있으면 조용히 스크린샷으로 바꾼다. */
   const handleFallback = (appId: string, reason: LiveFallbackReason) => {
-    setModes((previous) => ({ ...previous, [appId]: 'screenshot' }));
-    setNotices((previous) => ({ ...previous, [appId]: FALLBACK_NOTICE }));
+    setModes((previous) => (previous[appId] === 'screenshot' ? previous : { ...previous, [appId]: 'screenshot' }));
     if (reason === 'timeout') {
       console.info('[gallery] 라이브 미리보기 응답이 없어 스크린샷으로 전환했습니다:', appId);
     }
@@ -228,8 +212,6 @@ export function GalleryPage() {
                     app={app}
                     index={index}
                     mode={modeFor(app.id)}
-                    notice={notices[app.id]}
-                    onModeChange={setMode}
                     onPreview={setPreviewId}
                     onFallback={handleFallback}
                   />
@@ -288,8 +270,6 @@ export function GalleryPage() {
         <PreviewModal
           app={previewApp}
           mode={modeFor(previewApp.id)}
-          notice={notices[previewApp.id]}
-          onModeChange={setMode}
           onFallback={handleFallback}
           onClose={() => setPreviewId(null)}
         />

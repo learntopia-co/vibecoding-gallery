@@ -13,10 +13,20 @@ import {
 } from '../lib/appsApi';
 import { parseImport, toExportJson, urlKey } from '../lib/storage';
 import { displayUrl } from '../lib/preview';
-import { CATEGORY_LABEL, STATUS_LABEL, statusOf, type AppStatus, type WebApp } from '../types';
+import {
+  CATEGORY_HINT,
+  CATEGORY_LABEL,
+  STATUS_LABEL,
+  statusOf,
+  type AppStatus,
+  type Category,
+  type PreviewMode,
+  type WebApp,
+} from '../types';
 import { Icon } from '../components/Icon';
 import { AppFormModal } from '../components/AppFormModal';
 import { ConfirmDialog, type ConfirmState } from '../components/ConfirmDialog';
+import { PreviewModal } from '../components/PreviewModal';
 import { Toast, type ToastState } from '../components/Toast';
 
 type EditorState = { mode: 'add' } | { mode: 'edit'; app: WebApp };
@@ -31,6 +41,17 @@ const FILTERS: { id: Filter; label: string }[] = [
 const ENV_SAMPLE = `VITE_SUPABASE_URL=https://<프로젝트>.supabase.co
 VITE_SUPABASE_ANON_KEY=<anon public 키>
 VITE_ADMIN_EMAILS=${adminEmails.join(',')}`;
+
+/** 활성 탭에서 섹션을 나누는 순서와 색 · 제목 */
+const CATEGORY_ORDER: Category[] = ['business', 'life'];
+
+/** sort_order 오름차순, 같으면 만든 날짜 순 — 서버 정렬과 같은 규칙. */
+function bySortOrder(a: WebApp, b: WebApp): number {
+  const left = a.sortOrder ?? Number.POSITIVE_INFINITY;
+  const right = b.sortOrder ?? Number.POSITIVE_INFINITY;
+  if (left !== right) return left - right;
+  return (a.createdAt ?? '').localeCompare(b.createdAt ?? '');
+}
 
 function GoogleMark() {
   return (
@@ -71,6 +92,9 @@ export function AdminPage() {
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [orderBusy, setOrderBusy] = useState(false);
   const [orderNote, setOrderNote] = useState('');
+  /** 관리자 미리보기 확인 — 앱별로 고른 모드(기본 라이브) */
+  const [previewModes, setPreviewModes] = useState<Record<string, PreviewMode>>({});
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const pushToast = useCallback((message: string, tone: 'success' | 'error' = 'success', action?: ToastState['action']) => {
@@ -117,6 +141,24 @@ export function AdminPage() {
     () => (filter === 'all' ? records : records.filter((app) => statusOf(app) === filter)),
     [records, filter],
   );
+
+  /** 활성 탭 — 카테고리별로 나누어 보여 준다. */
+  const activeSections = useMemo(() => {
+    const build = (category: Category) =>
+      records.filter((app) => statusOf(app) === 'active' && app.category === category).sort(bySortOrder);
+    return { business: build('business'), life: build('life') } as Record<Category, WebApp[]>;
+  }, [records]);
+
+  const activeTotal = activeSections.business.length + activeSections.life.length;
+
+  const previewApp = previewId ? records.find((app) => app.id === previewId) ?? null : null;
+
+  /** 관리자 확인용 미리보기 모드 — 기본값은 공개 화면과 같은 라이브 */
+  const previewModeFor = (appId: string): PreviewMode => previewModes[appId] ?? 'live';
+
+  const setPreviewMode = (appId: string, mode: PreviewMode) => {
+    setPreviewModes((previous) => ({ ...previous, [appId]: mode }));
+  };
 
   const nextSortOrder = useMemo(() => {
     const max = records.reduce((value, app) => Math.max(value, app.sortOrder ?? 0), 0);
@@ -198,8 +240,246 @@ export function AdminPage() {
     }
   };
 
-  const askDelete = (app: WebApp) => {
-    setConfirm({
+  /**
+   * 활성 탭의 카테고리 섹션 안에서 순서를 바꾼다.
+   * 같은 섹션의 이웃 앱과 sort_order 값만 맞바꾸므로 다른 앱의 순서는 건드리지 않는다.
+   * sort_order 가 비어 있는 행이 끼어 있으면 전체를 10, 20, 30… 으로 다시 매긴다.
+   */
+  const moveAppInSection = async (app: WebApp, direction: 'up' | 'down') => {
+    if (orderBusy) return;
+    const list = activeSections[app.category];
+    const index = list.findIndex((item) => item.id === app.id);
+    const step = direction === 'up' ? -1 : 1;
+    const neighbour = list[index + step];
+    if (index < 0 || !neighbour) return;
+
+    const snapshot = records;
+    const label = CATEGORY_LABEL[app.category];
+    const newPosition = index + step + 1;
+    const from = app.sortOrder;
+    const to = neighbour.sortOrder;
+
+    let changes: { id: string; sortOrder: number }[] = [];
+    let nextRecords: WebApp[] = records;
+
+    if (typeof from === 'number' && typeof to === 'number' && from !== to) {
+      changes = [
+        { id: app.id, sortOrder: to },
+        { id: neighbour.id, sortOrder: from },
+      ];
+      nextRecords = records.map((item) => {
+        if (item.id === app.id) return { ...item, sortOrder: to };
+        if (item.id === neighbour.id) return { ...item, sortOrder: from };
+        return item;
+      });
+    } else {
+      // 두 항목의 자리를 맞바꾼 뒤 전체 순서를 10, 20, 30… 으로 정리한다.
+      // (sort_order 가 비어 있거나 두 행의 값이 같을 때)
+      const ordered = [...records]
+        .sort((a, b) => {
+          const left = statusOf(a) === 'active' ? 0 : 1;
+          const right = statusOf(b) === 'active' ? 0 : 1;
+          return left - right || bySortOrder(a, b);
+        })
+        .map((item) => ({ ...item }));
+      const at = ordered.findIndex((item) => item.id === app.id);
+      const other = ordered.findIndex((item) => item.id === neighbour.id);
+      if (at < 0 || other < 0) return;
+      [ordered[at], ordered[other]] = [ordered[other], ordered[at]];
+      const numbered = ordered.map((item, position) => ({ ...item, sortOrder: (position + 1) * 10 }));
+      const before = new Map(records.map((item) => [item.id, item.sortOrder ?? null]));
+      changes = numbered
+        .filter((item) => (before.get(item.id) ?? null) !== item.sortOrder)
+        .map((item) => ({ id: item.id, sortOrder: item.sortOrder as number }));
+      nextRecords = numbered;
+    }
+
+    if (changes.length === 0) return;
+
+    setOrderNote('');
+    setRecords(nextRecords);
+    setOrderBusy(true);
+    try {
+      await updateAppOrder(changes);
+      await load(true);
+      setOrderNote(`‘${app.title}’을(를) ${label} 목록 ${newPosition}번째로 옮겼습니다.`);
+    } catch (error) {
+      setRecords(snapshot);
+      pushToast(`순서를 저장하지 못했습니다. ${error instanceof Error ? error.message : ''}`.trim(), 'error');
+    } finally {
+      setOrderBusy(false);
+    }
+  };
+
+  /** 활성 탭의 카테고리 섹션 표 + 다른 탭의 단일 표가 함께 쓰는 표 렌더러. */
+  const renderList = (list: WebApp[], section?: Category) => {
+    const move = section ? moveAppInSection : moveApp;
+    return (
+      <div className="admin-table-wrap">
+        <table className="admin-table" data-admin-section={section ?? 'all'}>
+          <thead>
+            <tr>
+              <th scope="col" className="col-no">#</th>
+              <th scope="col">앱</th>
+              <th scope="col" className="col-cat">카테고리</th>
+              <th scope="col" className="col-preview">미리보기</th>
+              <th scope="col" className="col-order">순서</th>
+              <th scope="col" className="col-status">상태</th>
+              <th scope="col" className="col-date">수정일</th>
+              <th scope="col" className="col-actions">관리</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((app, index) => {
+              const status = statusOf(app);
+              const busy = pendingId === app.id;
+              const mode = previewModeFor(app.id);
+              return (
+                <tr key={app.id} data-app-id={app.id} data-status={status} data-category={app.category}>
+                  <td className="col-no mono">{String(index + 1).padStart(2, '0')}</td>
+                  <td>
+                    <div className="admin-app">
+                      <strong>{app.title}</strong>
+                      <span className="admin-app-meta">
+                        {app.engine && <span className="badge engine">{app.engine}</span>}
+                        <a href={app.url} target="_blank" rel="noopener noreferrer" title={app.url}>
+                          <Icon name="link" size={10} />
+                          {displayUrl(app.url)}
+                        </a>
+                      </span>
+                      {app.description && <span className="admin-app-desc">{app.description}</span>}
+                    </div>
+                  </td>
+                  <td className="col-cat">
+                    <span className={`badge ${app.category}`}>
+                      <span className="dot" />
+                      {CATEGORY_LABEL[app.category]}
+                    </span>
+                  </td>
+                  <td className="col-preview">
+                    <div className="admin-preview-cell">
+                      <div className="mode-switch admin-mode" role="group" aria-label={`${app.title} 미리보기 모드`}>
+                        <button
+                          type="button"
+                          aria-pressed={mode === 'live'}
+                          title="라이브 화면으로 확인"
+                          onClick={() => setPreviewMode(app.id, 'live')}
+                        >
+                          <Icon name="monitor" size={11} />
+                          <span className="mode-label">라이브</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={mode === 'screenshot'}
+                          title="스크린샷으로 확인"
+                          onClick={() => setPreviewMode(app.id, 'screenshot')}
+                        >
+                          <Icon name="image" size={11} />
+                          <span className="mode-label">스크린샷</span>
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        className="icon-btn preview-open"
+                        title="이 모드로 미리보기 확인"
+                        aria-label={`${app.title} 미리보기 확인`}
+                        onClick={() => setPreviewId(app.id)}
+                        disabled={busy}
+                      >
+                        <Icon name="expand" size={14} />
+                      </button>
+                    </div>
+                  </td>
+                  <td className="col-order">
+                    <div className="order-cell">
+                      <span className="order-value mono" title={`sort_order ${app.sortOrder ?? '없음'}`}>
+                        {app.sortOrder ?? '—'}
+                      </span>
+                      <span className="order-move">
+                        <button
+                          type="button"
+                          className="order-btn"
+                          title={section ? `${CATEGORY_LABEL[section]} 목록에서 위로 이동` : '위로 이동'}
+                          aria-label={`${app.title} 위로 이동`}
+                          onClick={() => void move(app, 'up')}
+                          disabled={orderBusy || index === 0}
+                        >
+                          <Icon name="arrowUp" size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="order-btn"
+                          title={section ? `${CATEGORY_LABEL[section]} 목록에서 아래로 이동` : '아래로 이동'}
+                          aria-label={`${app.title} 아래로 이동`}
+                          onClick={() => void move(app, 'down')}
+                          disabled={orderBusy || index === list.length - 1}
+                        >
+                          <Icon name="arrowDown" size={13} />
+                        </button>
+                      </span>
+                    </div>
+                  </td>
+                  <td className="col-status">
+                    <span className={`status-pill ${status}`}>{STATUS_LABEL[status]}</span>
+                  </td>
+                  <td className="col-date mono">{formatDate(app.updatedAt ?? app.createdAt)}</td>
+                  <td className="col-actions">
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        title="수정"
+                        aria-label={`${app.title} 수정`}
+                        onClick={() => setEditor({ mode: 'edit', app })}
+                        disabled={busy}
+                      >
+                        <Icon name="edit" size={14} />
+                      </button>
+                      {status === 'active' ? (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title="보관 (공개 갤러리에서 숨기기)"
+                          aria-label={`${app.title} 보관`}
+                          onClick={() => void runStatus(app, 'archived')}
+                          disabled={busy}
+                        >
+                          <Icon name="archive" size={14} />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title="복원 (다시 공개)"
+                          aria-label={`${app.title} 복원`}
+                          onClick={() => void runStatus(app, 'active')}
+                          disabled={busy}
+                        >
+                          <Icon name="restore" size={14} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="icon-btn danger"
+                        title="삭제"
+                        aria-label={`${app.title} 삭제`}
+                        onClick={() => askDelete(app)}
+                        disabled={busy}
+                      >
+                        <Icon name="trash" size={14} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
+  const askDelete = (app: WebApp) => {    setConfirm({
       title: `‘${app.title}’을(를) 삭제할까요?`,
       message: '삭제하면 되돌릴 수 없습니다. 공개 갤러리와 관리자 목록에서 완전히 사라집니다.',
       confirmLabel: '삭제',
@@ -431,8 +711,9 @@ export function AdminPage() {
               <p className="eyebrow">Gallery admin</p>
               <h1 className="admin-title">관리자 페이지</h1>
               <p className="admin-sub">
-                앱을 추가·수정하거나 보관·삭제할 수 있습니다. 순서 열의 ↑ ↓ 버튼으로 목록 순서를 바꾸면
-                공개 갤러리에 바로 반영됩니다.
+                앱을 추가·수정하거나 보관·삭제할 수 있습니다. 활성 탭은 비즈니스·라이프 두 목록으로 나뉘고,
+                각 목록의 ↑ ↓ 버튼으로 그 안에서 순서를 바꾸면 공개 갤러리에 바로 반영됩니다.
+                미리보기 열에서 라이브/스크린샷을 골라 확인할 수 있습니다.
               </p>
             </div>
             <button type="button" className="btn btn-primary" onClick={() => setEditor({ mode: 'add' })}>
@@ -489,6 +770,47 @@ export function AdminPage() {
                 <span className="admin-spinner" aria-hidden="true" />
                 목록을 불러오는 중입니다…
               </div>
+            ) : filter === 'active' ? (
+              activeTotal === 0 ? (
+                <div className="admin-empty">
+                  <strong>표시할 앱이 없습니다</strong>
+                  <p>새 웹앱을 추가하면 목록에 나타납니다.</p>
+                  <button type="button" className="btn btn-primary" onClick={() => setEditor({ mode: 'add' })}>
+                    <Icon name="plus" size={15} />
+                    새 웹앱 추가
+                  </button>
+                </div>
+              ) : (
+                <div className="admin-groups">
+                  {CATEGORY_ORDER.map((category) => (
+                    <section
+                      key={category}
+                      className="admin-group"
+                      data-admin-group={category}
+                      aria-labelledby={`admin-group-${category}`}
+                    >
+                      <div className="admin-group-head">
+                        <h2 className="admin-group-title" id={`admin-group-${category}`}>
+                          {CATEGORY_LABEL[category]}
+                          <span className="admin-group-count" aria-label={`${activeSections[category].length}개`}>
+                            {activeSections[category].length}
+                          </span>
+                        </h2>
+                        <p className="admin-group-hint">
+                          {CATEGORY_HINT[category]} · 순서는 이 목록 안에서만 바뀝니다
+                        </p>
+                      </div>
+                      {activeSections[category].length === 0 ? (
+                        <p className="admin-group-empty">
+                          {CATEGORY_LABEL[category]} 카테고리에 활성 앱이 아직 없습니다.
+                        </p>
+                      ) : (
+                        renderList(activeSections[category], category)
+                      )}
+                    </section>
+                  ))}
+                </div>
+              )
             ) : visible.length === 0 ? (
               <div className="admin-empty">
                 <strong>{filter === 'archived' ? '보관된 앱이 없습니다' : '표시할 앱이 없습니다'}</strong>
@@ -505,131 +827,7 @@ export function AdminPage() {
                 )}
               </div>
             ) : (
-              <div className="admin-table-wrap">
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th scope="col" className="col-no">#</th>
-                      <th scope="col">앱</th>
-                      <th scope="col" className="col-cat">카테고리</th>
-                      <th scope="col" className="col-order">순서</th>
-                      <th scope="col" className="col-status">상태</th>
-                      <th scope="col" className="col-date">수정일</th>
-                      <th scope="col" className="col-actions">관리</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visible.map((app, index) => {
-                      const status = statusOf(app);
-                      const busy = pendingId === app.id;
-                      return (
-                        <tr key={app.id} data-app-id={app.id} data-status={status}>
-                          <td className="col-no mono">{String(index + 1).padStart(2, '0')}</td>
-                          <td>
-                            <div className="admin-app">
-                              <strong>{app.title}</strong>
-                              <span className="admin-app-meta">
-                                {app.engine && <span className="badge engine">{app.engine}</span>}
-                                <a href={app.url} target="_blank" rel="noopener noreferrer" title={app.url}>
-                                  <Icon name="link" size={10} />
-                                  {displayUrl(app.url)}
-                                </a>
-                              </span>
-                              {app.description && <span className="admin-app-desc">{app.description}</span>}
-                            </div>
-                          </td>
-                          <td className="col-cat">
-                            <span className={`badge ${app.category}`}>
-                              <span className="dot" />
-                              {CATEGORY_LABEL[app.category]}
-                            </span>
-                          </td>
-                          <td className="col-order">
-                            <div className="order-cell">
-                              <span className="order-value mono" title={`sort_order ${app.sortOrder ?? '없음'}`}>
-                                {app.sortOrder ?? '—'}
-                              </span>
-                              <span className="order-move">
-                                <button
-                                  type="button"
-                                  className="order-btn"
-                                  title="위로 이동"
-                                  aria-label={`${app.title} 위로 이동`}
-                                  onClick={() => void moveApp(app, 'up')}
-                                  disabled={orderBusy || index === 0}
-                                >
-                                  <Icon name="arrowUp" size={13} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="order-btn"
-                                  title="아래로 이동"
-                                  aria-label={`${app.title} 아래로 이동`}
-                                  onClick={() => void moveApp(app, 'down')}
-                                  disabled={orderBusy || index === visible.length - 1}
-                                >
-                                  <Icon name="arrowDown" size={13} />
-                                </button>
-                              </span>
-                            </div>
-                          </td>
-                          <td className="col-status">
-                            <span className={`status-pill ${status}`}>{STATUS_LABEL[status]}</span>
-                          </td>
-                          <td className="col-date mono">{formatDate(app.updatedAt ?? app.createdAt)}</td>
-                          <td className="col-actions">
-                            <div className="row-actions">
-                              <button
-                                type="button"
-                                className="icon-btn"
-                                title="수정"
-                                aria-label={`${app.title} 수정`}
-                                onClick={() => setEditor({ mode: 'edit', app })}
-                                disabled={busy}
-                              >
-                                <Icon name="edit" size={14} />
-                              </button>
-                              {status === 'active' ? (
-                                <button
-                                  type="button"
-                                  className="icon-btn"
-                                  title="보관 (공개 갤러리에서 숨기기)"
-                                  aria-label={`${app.title} 보관`}
-                                  onClick={() => void runStatus(app, 'archived')}
-                                  disabled={busy}
-                                >
-                                  <Icon name="archive" size={14} />
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="icon-btn"
-                                  title="복원 (다시 공개)"
-                                  aria-label={`${app.title} 복원`}
-                                  onClick={() => void runStatus(app, 'active')}
-                                  disabled={busy}
-                                >
-                                  <Icon name="restore" size={14} />
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                className="icon-btn danger"
-                                title="삭제"
-                                aria-label={`${app.title} 삭제`}
-                                onClick={() => askDelete(app)}
-                                disabled={busy}
-                              >
-                                <Icon name="trash" size={14} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              renderList(visible)
             )}
 
             <div className="admin-board-foot">
@@ -663,6 +861,16 @@ export function AdminPage() {
       )}
 
       {confirm && <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />}
+      {previewApp && (
+        <PreviewModal
+          app={previewApp}
+          mode={previewModeFor(previewApp.id)}
+          admin
+          onModeChange={setPreviewMode}
+          onFallback={(appId) => setPreviewMode(appId, 'screenshot')}
+          onClose={() => setPreviewId(null)}
+        />
+      )}
       {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
     </>,
   );

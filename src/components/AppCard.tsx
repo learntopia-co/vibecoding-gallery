@@ -7,15 +7,13 @@ import { PreviewSurface, type LiveFallbackReason } from './PreviewSurface';
 interface AppCardProps {
   app: WebApp;
   index: number;
+  /** 내부 미리보기 모드 — 이용자에게는 버튼으로 노출하지 않는다. */
   mode: PreviewMode;
-  /** 자동 폴백 안내 문구 (있을 때만) */
-  notice?: string;
-  onModeChange: (appId: string, mode: PreviewMode) => void;
   onPreview: (appId: string) => void;
   onFallback: (appId: string, reason: LiveFallbackReason) => void;
 }
 
-export function AppCard({ app, index, mode, notice, onModeChange, onPreview, onFallback }: AppCardProps) {
+export function AppCard({ app, index, mode, onPreview, onFallback }: AppCardProps) {
   const openPreview = () => onPreview(app.id);
   const onPreviewKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -43,26 +41,6 @@ export function AppCard({ app, index, mode, notice, onModeChange, onPreview, onF
             {app.engine}
           </span>
         )}
-        <div className="mode-switch" role="group" aria-label={`${app.title} 미리보기 모드`}>
-          <button
-            type="button"
-            aria-pressed={mode === 'screenshot'}
-            title="스크린샷 미리보기 (thum.io 캡처)"
-            onClick={() => onModeChange(app.id, 'screenshot')}
-          >
-            <Icon name="image" size={11} />
-            스크린샷
-          </button>
-          <button
-            type="button"
-            aria-pressed={mode === 'live'}
-            title="라이브 임베드 (사이트를 직접 불러옵니다)"
-            onClick={() => onModeChange(app.id, 'live')}
-          >
-            <Icon name="monitor" size={11} />
-            라이브
-          </button>
-        </div>
       </div>
 
       <div
@@ -76,7 +54,6 @@ export function AppCard({ app, index, mode, notice, onModeChange, onPreview, onF
         <PreviewSurface
           app={app}
           mode={mode}
-          notice={notice}
           onFallback={(reason) => onFallback(app.id, reason)}
         />
         <span className="expand-hint">

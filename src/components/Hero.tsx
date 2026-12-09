@@ -28,17 +28,17 @@ export function Hero({ business, life, total, picked, onPick, storageLabel, stor
             <span className="accent">한 화면에.</span>
           </h1>
           <p className="hero-lede">
-            직접 만든 웹앱을 라이브 화면으로 바로 훑어보고, 필요할 때 열어 보세요.
+            직접 만든 웹앱을 미리보기로 바로 훑어보고, 필요할 때 열어 보세요.
             <br className="hero-br" /> 목록은 관리자 페이지에서 고치면 모든 화면에 그대로 반영됩니다.
           </p>
           <ul className="hero-tags" aria-label="갤러리 기능">
             <li>
               <Icon name="monitor" size={12} />
-              4:3 라이브 미리보기
+              4:3 미리보기
             </li>
             <li>
               <Icon name="image" size={12} />
-              스크린샷 대체
+              카드에서 바로 확인
             </li>
             <li>
               <Icon name="lock" size={12} />
