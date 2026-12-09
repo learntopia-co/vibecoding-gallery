@@ -3,7 +3,7 @@ import { seedApps } from '../data/seed';
 
 export const STORAGE_KEY = 'vibecoding-gallery:v1';
 
-const STORAGE_VERSION = 3;
+const STORAGE_VERSION = 4;
 
 interface StoredPayload {
   version: number;
@@ -58,25 +58,41 @@ export function loadApps(): WebApp[] {
     const parsed: unknown = JSON.parse(raw);
     const list = Array.isArray(parsed) ? parsed : (parsed as { apps?: unknown } | null)?.apps;
     if (!Array.isArray(list)) return seedApps();
-    const apps = list.map(toWebApp).filter((app): app is WebApp => app !== null);
+    const apps = dedupeByUrl(list.map(toWebApp).filter((app): app is WebApp => app !== null));
     const version = Array.isArray(parsed) ? 1 : Number((parsed as { version?: unknown } | null)?.version ?? 1);
     if (version >= STORAGE_VERSION) return apps;
     // 이전 버전 저장분: 사용자가 직접 추가·수정한 항목은 그대로 두고,
-    // 새로 정리된 기본 목록(주소 기준)을 뒤에 채워 넣는다. 제목·설명은 유지하고
-    // 비어 있는 '만든 도구'만 seed 값으로 채운다.
+    // 새로 정리된 기본 목록(정규화한 주소 기준)을 뒤에 채워 넣는다.
+    // 제목·설명은 유지하고, 비어 있는 '만든 도구'만 seed 값으로 채운다.
     const seeds = seedApps();
-    const seedByUrl = new Map(seeds.map((seed) => [seed.url, seed]));
-    const known = new Set(apps.map((app) => app.url));
+    const seedByUrl = new Map(seeds.map((seed) => [urlKey(seed.url), seed]));
+    const known = new Set(apps.map((app) => urlKey(app.url)));
     const upgraded = apps.map((app) => {
-      const seed = seedByUrl.get(app.url);
+      const seed = seedByUrl.get(urlKey(app.url));
       if (!seed || app.engine) return app;
       return seed.engine ? { ...app, engine: seed.engine } : app;
     });
-    const merged = [...upgraded, ...seeds.filter((seed) => !known.has(seed.url))];
-    return merged;
+    return [...upgraded, ...seeds.filter((seed) => !known.has(urlKey(seed.url)))];
   } catch {
     return seedApps();
   }
+}
+
+/** 같은 주소의 중복 카드를 하나로 줄인다. (예: 끝 슬래시만 다른 경우) */
+function dedupeByUrl(apps: WebApp[]): WebApp[] {
+  const seen = new Set<string>();
+  const out: WebApp[] = [];
+  for (const app of apps) {
+    const key = urlKey(app.url);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(app);
+  }
+  return out;
+}
+
+function urlKey(url: string): string {
+  return (normalizeUrl(url) ?? url).replace(/\/+$/, '').toLowerCase();
 }
 
 export function saveApps(apps: WebApp[]): void {
