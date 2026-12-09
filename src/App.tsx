@@ -93,10 +93,16 @@ export default function App() {
     setModes((previous) => ({ ...previous, [appId]: mode }));
   };
 
-  const handleSave = (draft: { title: string; url: string; category: WebApp['category']; description: string }) => {
+  const handleSave = (draft: { title: string; url: string; category: WebApp['category']; description: string; engine?: string }) => {
     if (editor?.mode === 'edit') {
       const target = editor.app;
-      setApps((previous) => previous.map((app) => (app.id === target.id ? { ...app, ...draft } : app)));
+      setApps((previous) =>
+        previous.map((app) =>
+          app.id === target.id
+            ? { ...app, ...draft, engine: draft.engine ?? undefined }
+            : app,
+        ),
+      );
       pushToast('웹앱 정보를 수정했어요');
     } else {
       const app: WebApp = { id: newId(), ...draft };

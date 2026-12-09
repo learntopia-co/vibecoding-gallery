@@ -10,6 +10,8 @@ export interface WebApp {
   url: string;
   category: Category;
   description: string;
+  /** 만든 도구·버전 (예: Gemini Canvas, AI Studio, Apps Script, Claude) */
+  engine?: string;
 }
 
 export const CATEGORY_LABEL: Record<Category, string> = {

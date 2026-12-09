@@ -2,23 +2,33 @@ import type { WebApp } from '../types';
 
 /**
  * 사용자가 그동안 만든 공개 웹앱 — 갤러리의 초기 목록.
- * Notion 「자체 개발 '교육용 웹앱' 개발」(2026-12-09)에 정리된 링크를 분류해 반영했다.
- * 같은 앱의 다른 버전(Gemini Canvas / AI Studio 배포본)은 대표 주소 하나만 담았다.
+ * Notion 「자체 개발 '교육용 웹앱' 개발」(2026-12-09)의 개발 도구별 항목을
+ * 버전별로 나누어 반영했다(engine = 만든 도구·버전).
  */
 export const SEED_APPS: WebApp[] = [
   {
-    id: 'seed-a4-scanner',
-    title: 'A4 서류 스캔 & PDF',
-    url: 'https://a4-scanner.vercel.app',
+    id: 'seed-teamleader-canvas',
+    title: '팀리더 리더십 역량 검사',
+    url: 'https://learntopia-co.github.io/teamleader/',
     category: 'business',
-    description: '종이 서류 4점 자동 감지 · A4 PDF 저장/공유',
+    description: '관리자·육성자 리더십 역량 진단 (GitHub Pages 배포)',
+    engine: 'Gemini Canvas',
+  },
+  {
+    id: 'seed-teamleader-aistudio',
+    title: '팀리더 리더십 역량 검사',
+    url: 'http://ver0-4-849142632994.us-west1.run.app/',
+    category: 'business',
+    description: '관리자·육성자 리더십 역량 진단 (Cloud Run 배포)',
+    engine: 'AI Studio',
   },
   {
     id: 'seed-teamleader-ltpa',
     title: '팀리더 리더십 역량 검사',
     url: 'https://teamleader-ltpa.vercel.app',
     category: 'business',
-    description: '관리자·육성자 리더십 역량 진단 웹앱',
+    description: '관리자·육성자 리더십 역량 진단 (Vercel 배포)',
+    engine: 'Vercel',
   },
   {
     id: 'seed-teamleader-component',
@@ -28,11 +38,20 @@ export const SEED_APPS: WebApp[] = [
     description: '리더십 역량 검사 모듈',
   },
   {
-    id: 'seed-movieleadership',
+    id: 'seed-movieleadership-canvas',
     title: '영화로 보는 리더십 성격 유형 검사',
     url: 'https://learntopia-co.github.io/movieleadership/',
     category: 'business',
     description: 'MBTI & Movie 성격 유형 검사 · 리더십 코칭',
+    engine: 'Gemini Canvas',
+  },
+  {
+    id: 'seed-movieleadership-appsscript',
+    title: 'MBTI & Movie 성격 유형 검사',
+    url: 'https://mbti-849142632994.asia-east1.run.app/',
+    category: 'business',
+    description: 'MBTI & Movie 성격 유형 검사 (Cloud Run 배포)',
+    engine: 'Apps Script',
   },
   {
     id: 'seed-careeranchor',
@@ -40,6 +59,7 @@ export const SEED_APPS: WebApp[] = [
     url: 'https://learntopia-co.github.io/careeranchor/',
     category: 'business',
     description: '직장인 경력개발 · 경력의 닻 진단',
+    engine: 'Gemini Canvas',
   },
   {
     id: 'seed-followership',
@@ -47,6 +67,7 @@ export const SEED_APPS: WebApp[] = [
     url: 'https://learntopia-co.github.io/followership/',
     category: 'business',
     description: '직장인 팔로워십 역량 자가 진단',
+    engine: 'Gemini Canvas',
   },
   {
     id: 'seed-qna-demo',
@@ -54,6 +75,7 @@ export const SEED_APPS: WebApp[] = [
     url: 'https://service-4-190039339770.us-west1.run.app/',
     category: 'business',
     description: '강의용 실시간 질문 게시판 데모',
+    engine: 'Apps Script',
   },
   {
     id: 'seed-vibe-security',
@@ -61,6 +83,14 @@ export const SEED_APPS: WebApp[] = [
     url: 'https://vibe-security-check.vercel.app/',
     category: 'business',
     description: '내 앱 URL 넣고 취약점 확인하기',
+    engine: 'Claude',
+  },
+  {
+    id: 'seed-a4-scanner',
+    title: 'A4 서류 스캔 & PDF',
+    url: 'https://a4-scanner.vercel.app',
+    category: 'business',
+    description: '종이 서류 4점 자동 감지 · A4 PDF 저장/공유',
   },
   {
     id: 'seed-christmas-card',
@@ -75,6 +105,7 @@ export const SEED_APPS: WebApp[] = [
     url: 'https://service-727818467324.us-west1.run.app/',
     category: 'life',
     description: 'AI 뉴스 클리퍼 · 모닝 브리프',
+    engine: 'AI Studio',
   },
 ];
 

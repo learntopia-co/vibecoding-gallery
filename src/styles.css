@@ -826,6 +826,17 @@ a {
   color: var(--life);
 }
 
+.badge.engine {
+  background: #f1eee4;
+  color: #6f6a58;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  max-width: 104px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mode-switch {
   margin-left: auto;
   display: inline-flex;

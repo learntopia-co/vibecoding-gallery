@@ -36,6 +36,11 @@ export function AppCard({ app, index, mode, onModeChange, onPreview, onEdit, onD
           <span className="dot" />
           {CATEGORY_LABEL[app.category]}
         </span>
+        {app.engine && (
+          <span className="badge engine" title={`${app.engine}로 제작한 버전`}>
+            {app.engine}
+          </span>
+        )}
         <div className="mode-switch" role="group" aria-label={`${app.title} 미리보기 모드`}>
           <button
             type="button"

@@ -3,7 +3,7 @@ import { seedApps } from '../data/seed';
 
 export const STORAGE_KEY = 'vibecoding-gallery:v1';
 
-const STORAGE_VERSION = 2;
+const STORAGE_VERSION = 3;
 
 interface StoredPayload {
   version: number;
@@ -47,7 +47,8 @@ export function toWebApp(value: unknown): WebApp | null {
   const description = typeof raw.description === 'string' ? raw.description.trim() : '';
   if (!title || !url || !isCategory(raw.category)) return null;
   const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : newId();
-  return { id, title, url, category: raw.category, description };
+  const engine = typeof raw.engine === 'string' && raw.engine.trim() ? raw.engine.trim().slice(0, 24) : undefined;
+  return { id, title, url, category: raw.category, description, ...(engine ? { engine } : {}) };
 }
 
 export function loadApps(): WebApp[] {
@@ -60,10 +61,18 @@ export function loadApps(): WebApp[] {
     const apps = list.map(toWebApp).filter((app): app is WebApp => app !== null);
     const version = Array.isArray(parsed) ? 1 : Number((parsed as { version?: unknown } | null)?.version ?? 1);
     if (version >= STORAGE_VERSION) return apps;
-    // 이전 버전 저장분: 사용자가 직접 추가한 항목은 그대로 두고,
-    // 새로 정리된 기본 목록(주소 기준)을 뒤에 채워 넣는다.
+    // 이전 버전 저장분: 사용자가 직접 추가·수정한 항목은 그대로 두고,
+    // 새로 정리된 기본 목록(주소 기준)을 뒤에 채워 넣는다. 제목·설명은 유지하고
+    // 비어 있는 '만든 도구'만 seed 값으로 채운다.
+    const seeds = seedApps();
+    const seedByUrl = new Map(seeds.map((seed) => [seed.url, seed]));
     const known = new Set(apps.map((app) => app.url));
-    const merged = [...apps, ...seedApps().filter((seed) => !known.has(seed.url))];
+    const upgraded = apps.map((app) => {
+      const seed = seedByUrl.get(app.url);
+      if (!seed || app.engine) return app;
+      return seed.engine ? { ...app, engine: seed.engine } : app;
+    });
+    const merged = [...upgraded, ...seeds.filter((seed) => !known.has(seed.url))];
     return merged;
   } catch {
     return seedApps();

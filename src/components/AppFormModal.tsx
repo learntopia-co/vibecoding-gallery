@@ -9,7 +9,7 @@ interface AppFormModalProps {
   initial: WebApp | null;
   existingUrls: string[];
   onClose: () => void;
-  onSave: (draft: { title: string; url: string; category: Category; description: string }) => void;
+  onSave: (draft: { title: string; url: string; category: Category; description: string; engine?: string }) => void;
 }
 
 interface FormErrors {
@@ -19,6 +19,7 @@ interface FormErrors {
 
 const TITLE_LIMIT = 60;
 const DESC_LIMIT = 90;
+const ENGINE_LIMIT = 24;
 
 export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppFormModalProps) {
   const editing = Boolean(initial);
@@ -26,6 +27,7 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
   const [title, setTitle] = useState(initial?.title ?? '');
   const [category, setCategory] = useState<Category>(initial?.category ?? 'business');
   const [description, setDescription] = useState(initial?.description ?? '');
+  const [engine, setEngine] = useState(initial?.engine ?? '');
   const [errors, setErrors] = useState<FormErrors>({});
   const [suggestion, setSuggestion] = useState('');
   const titleRef = useRef<HTMLInputElement>(null);
@@ -67,6 +69,7 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
       url: normalized,
       category,
       description: description.trim().slice(0, DESC_LIMIT),
+      ...(engine.trim() ? { engine: engine.trim().slice(0, ENGINE_LIMIT) } : {}),
     });
   };
 
@@ -196,6 +199,25 @@ export function AppFormModal({ initial, existingUrls, onClose, onSave }: AppForm
             value={description}
             onChange={(event) => setDescription(event.target.value)}
           />
+        </div>
+
+        <div className="field">
+          <label htmlFor="app-engine">
+            만든 도구 · 버전
+            <span className="counter">
+              {engine.length}/{ENGINE_LIMIT}
+            </span>
+          </label>
+          <input
+            id="app-engine"
+            className="input"
+            type="text"
+            maxLength={ENGINE_LIMIT}
+            placeholder="예: Gemini Canvas, AI Studio, Claude (선택)"
+            value={engine}
+            onChange={(event) => setEngine(event.target.value)}
+          />
+          <p className="field-hint">카드에 작은 배지로 붙습니다. 비워 두면 표시되지 않아요.</p>
         </div>
 
         <div className="form-foot">
