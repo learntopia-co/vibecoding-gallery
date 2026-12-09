@@ -28,7 +28,7 @@ export function Hero({ business, life, total, picked, onPick, storageLabel, stor
             <span className="accent">도움이 되는 앱 모음.</span>
           </h1>
           <p className="hero-lede">
-            업무와 일상에 바로 쓸 수 있는 웹앱을 미리보기로 확인하고, 필요할 때 바로 열어 보세요.
+            업무와 일상에 바로 쓸 수 있는 웹앱을 미리보기로 확인하고 열어 보세요.
             <br className="hero-br" /> 새 앱은 계속 추가됩니다.
           </p>
           <ul className="hero-tags" aria-label="갤러리 기능">

@@ -3,7 +3,7 @@ import { Icon } from './Icon';
 import logoSquare from '../assets/brand/learntopia-logo-square.svg';
 import { applyTheme, readTheme, saveTheme, type ThemeMode } from '../lib/theme';
 
-/** 공개 갤러리 상단 바 — 런토피아 링크·화면 모드·관리자 입구. */
+/** 공개 갤러리 상단 바 — 화면 모드·런토피아 링크·관리자 입구. */
 export function Header() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const current = document.documentElement.dataset.theme;
@@ -30,20 +30,6 @@ export function Header() {
         </a>
 
         <div className="header-actions">
-          <a className="btn btn-ghost btn-admin-link" href="/admin" title="관리자 페이지 (Google 로그인)">
-            <Icon name="lock" size={14} />
-            <span className="btn-label">관리자</span>
-          </a>
-          <a
-            className="btn btn-ghost btn-ltpa"
-            href="https://learntopia.co.kr"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="런토피아 홈페이지 (새 창)"
-          >
-            <Icon name="external" size={14} />
-            <span className="btn-label">런토피아</span>
-          </a>
           <button
             type="button"
             className="btn btn-ghost theme-toggle"
@@ -59,6 +45,20 @@ export function Header() {
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={14} />
             <span className="btn-label">화면모드</span>
           </button>
+          <a
+            className="btn btn-ghost btn-ltpa"
+            href="https://learntopia.co.kr"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="런토피아 홈페이지 (새 창)"
+          >
+            <Icon name="external" size={14} />
+            <span className="btn-label">런토피아</span>
+          </a>
+          <a className="btn btn-ghost btn-admin-link" href="/admin" title="관리자 페이지 (Google 로그인)">
+            <Icon name="lock" size={14} />
+            <span className="btn-label">관리자</span>
+          </a>
         </div>
       </div>
     </header>
