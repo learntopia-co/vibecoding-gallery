@@ -99,6 +99,8 @@ export function AdminPage() {
    * 토글을 누른 즉시 화면을 바꿔 두었다가 PATCH 결과에 따라 확정/되돌린다.
    */
   const [previewModes, setPreviewModes] = useState<Record<string, PreviewMode>>({});
+  /** 모달 안에서만 쓰는 자동 폴백 — 저장된 설정은 건드리지 않는다. */
+  const [fallbackModes, setFallbackModes] = useState<Record<string, PreviewMode>>({});
   const [previewId, setPreviewId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -161,12 +163,25 @@ export function AdminPage() {
   /** 이 앱의 미리보기 모드 — 저장된 값(공개 화면과 같은 값)이 기본 */
   const previewModeFor = (app: WebApp): PreviewMode => previewModes[app.id] ?? previewModeOf(app);
 
+  /** 모달은 자동 폴백까지 반영한 모드로 보여 준다(표의 버튼은 저장된 값 그대로). */
+  const modalModeFor = (app: WebApp): PreviewMode => fallbackModes[app.id] ?? previewModeFor(app);
+
+  const clearFallback = (appId: string) => {
+    setFallbackModes((previous) => {
+      if (!(appId in previous)) return previous;
+      const next = { ...previous };
+      delete next[appId];
+      return next;
+    });
+  };
+
   /**
    * 미리보기 모드 선택을 public.apps.preview_mode 에 바로 저장한다.
    * '스크린샷'을 고르면 공개 갤러리 카드·크게 보기가 라이브 iframe 없이 스크린샷으로 그려진다.
    */
   const changePreviewMode = async (app: WebApp, mode: PreviewMode) => {
     const previousStored = previewModeOf(app);
+    clearFallback(app.id);
     if (previousStored === mode) {
       setPreviewModes((previous) => ({ ...previous, [app.id]: mode }));
       return;
@@ -467,7 +482,10 @@ export function AdminPage() {
                         className="icon-btn preview-open"
                         title="이 모드로 미리보기 확인"
                         aria-label={`${app.title} 미리보기 확인`}
-                        onClick={() => setPreviewId(app.id)}
+                        onClick={() => {
+                          clearFallback(app.id);
+                          setPreviewId(app.id);
+                        }}
                         disabled={busy}
                       >
                         <Icon name="expand" size={14} />
@@ -968,7 +986,7 @@ export function AdminPage() {
       {previewApp && (
         <PreviewModal
           app={previewApp}
-          mode={previewModeFor(previewApp)}
+          mode={modalModeFor(previewApp)}
           admin
           onModeChange={(appId, mode) => {
             const target = records.find((item) => item.id === appId);
@@ -976,7 +994,7 @@ export function AdminPage() {
           }}
           onFallback={(appId) => {
             // 자동 폴백은 저장하지 않는다 — 저장된 설정은 관리자가 고른 값 그대로 둔다.
-            setPreviewModes((previous) => ({ ...previous, [appId]: 'screenshot' }));
+            setFallbackModes((previous) => (previous[appId] === 'screenshot' ? previous : { ...previous, [appId]: 'screenshot' }));
           }}
           onClose={() => setPreviewId(null)}
         />
