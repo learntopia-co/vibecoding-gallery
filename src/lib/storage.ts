@@ -1,0 +1,110 @@
+import type { Category, WebApp } from '../types';
+import { seedApps } from '../data/seed';
+
+export const STORAGE_KEY = 'vibecoding-gallery:v1';
+
+interface StoredPayload {
+  version: 1;
+  apps: WebApp[];
+}
+
+class QuotaError extends Error {}
+
+export function normalizeUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed.replace(/^\/+/, '')}`;
+  try {
+    const parsed = new URL(withProtocol);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname.includes('.')) return null;
+    if (/\s/.test(parsed.hostname)) return null;
+    const href = parsed.toString();
+    return href.endsWith('/') && !parsed.search && !parsed.hash ? href.slice(0, -1) : href;
+  } catch {
+    return null;
+  }
+}
+
+export function newId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `app-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function isCategory(value: unknown): value is Category {
+  return value === 'business' || value === 'life';
+}
+
+export function toWebApp(value: unknown): WebApp | null {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as Record<string, unknown>;
+  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+  const url = typeof raw.url === 'string' ? normalizeUrl(raw.url) : null;
+  const description = typeof raw.description === 'string' ? raw.description.trim() : '';
+  if (!title || !url || !isCategory(raw.category)) return null;
+  const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : newId();
+  return { id, title, url, category: raw.category, description };
+}
+
+export function loadApps(): WebApp[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return seedApps();
+    const parsed: unknown = JSON.parse(raw);
+    const list = Array.isArray(parsed) ? parsed : (parsed as { apps?: unknown } | null)?.apps;
+    if (!Array.isArray(list)) return seedApps();
+    return list.map(toWebApp).filter((app): app is WebApp => app !== null);
+  } catch {
+    return seedApps();
+  }
+}
+
+export function saveApps(apps: WebApp[]): void {
+  try {
+    const payload: StoredPayload = { version: 1, apps };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    throw new QuotaError('저장 공간이 가득 찼어요');
+  }
+}
+
+export function toExportJson(apps: WebApp[]): string {
+  const payload = {
+    app: 'vibecoding-gallery',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    apps,
+  };
+  return `${JSON.stringify(payload, null, 2)}\n`;
+}
+
+export interface ImportResult {
+  apps: WebApp[];
+  skipped: number;
+}
+
+export function parseImport(text: string): ImportResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { apps: [], skipped: 0 };
+  }
+  const list = Array.isArray(parsed) ? parsed : (parsed as { apps?: unknown } | null)?.apps;
+  if (!Array.isArray(list)) return { apps: [], skipped: 0 };
+  const apps: WebApp[] = [];
+  const seen = new Set<string>();
+  let skipped = 0;
+  for (const item of list) {
+    const app = toWebApp(item);
+    if (!app || seen.has(app.url)) {
+      skipped += 1;
+      continue;
+    }
+    seen.add(app.url);
+    apps.push(app);
+  }
+  return { apps, skipped };
+}
